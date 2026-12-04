@@ -182,3 +182,23 @@ audio devices or hardware. The macOS tests pass, and PCSX-ReARMed/MediEvil
 startup has been observed; Linux, full gameplay and physical hardware still
 need validation. Record new visual results in the
 [examples gallery](../examples/README.md).
+
+## CI and releases
+
+GitHub Actions workflows live in [.github/workflows/](../../.github/workflows/):
+
+- **CI** ([ci.yml](../../.github/workflows/ci.yml)) builds and runs the test
+  suite on Linux x86_64 for every pull request and push to `main`. The SDL
+  smoke test runs headlessly via SDL dummy drivers. macOS is not covered by
+  CI; build and test locally when changing platform-specific code.
+- **Release** ([release.yml](../../.github/workflows/release.yml)) is started
+  manually from the repository's **Actions** tab (workflow_dispatch) with a
+  version number. On GitHub's arm64 runners (available for public
+  repositories) it builds, tests and packages a single `linux-arm64` tarball —
+  the Flipper One target platform — with a SHA-256 checksum, then creates a
+  `v<version>` GitHub release with the artifact. The binary dynamically links
+  SDL2 and still contains only the simulator backend until the hardware
+  backend is implemented.
+
+Pull requests use the shared
+[pull request template](../../.github/pull_request_template.md).
