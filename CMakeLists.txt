@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(SDL2 REQUIRED)
 
 add_library(emulator_common
+    src/dsp/display_config.cpp
     src/dsp/display_pipeline.cpp
     src/input/input_mapper.cpp)
 target_include_directories(emulator_common PUBLIC src)
@@ -28,6 +29,11 @@ if(BUILD_TESTING)
     target_compile_options(pipeline_tests PRIVATE -Wall -Wextra -O2)
     add_test(NAME pipeline_tests COMMAND pipeline_tests)
 
+    add_executable(display_config_tests tests/display_config_tests.cpp)
+    target_link_libraries(display_config_tests PRIVATE emulator_common)
+    target_compile_options(display_config_tests PRIVATE -Wall -Wextra -O2)
+    add_test(NAME display_config_tests COMMAND display_config_tests)
+
     add_library(mock_libretro SHARED tests/mock_libretro.cpp)
     target_include_directories(mock_libretro PRIVATE src)
     target_compile_options(mock_libretro PRIVATE -Wall -Wextra -O2)
@@ -39,8 +45,15 @@ if(BUILD_TESTING)
         --core $<TARGET_FILE:mock_libretro>
         --rom ${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.rom
         --backend sim
+        --display-config ${CMAKE_CURRENT_BINARY_DIR}/smoke-display.conf
         --system-dir ${CMAKE_CURRENT_BINARY_DIR}/smoke-system
         --save-dir ${CMAKE_CURRENT_BINARY_DIR}/smoke-saves)
     set_tests_properties(simulator_smoke PROPERTIES
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    add_test(NAME display_config_cli COMMAND ${CMAKE_COMMAND}
+        -DEMULATOR=$<TARGET_FILE:flipperone-ps1-emulator>
+        -DCORE=$<TARGET_FILE:mock_libretro>
+        -DROM=${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.rom
+        -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/config-cli-test
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/display_config_cli.cmake)
 endif()

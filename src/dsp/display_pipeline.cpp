@@ -40,7 +40,7 @@ namespace dsp
         }
     }
 
-    DisplayPipeline::DisplayPipeline(Settings settings) : settings_(settings)
+    void validate_settings(const Settings &settings)
     {
         if (!std::isfinite(settings.gamma) || settings.gamma <= 0 ||
             !std::isfinite(settings.contrast) || settings.contrast < 0 ||
@@ -49,6 +49,11 @@ namespace dsp
         {
             throw std::invalid_argument("invalid display settings");
         }
+    }
+
+    DisplayPipeline::DisplayPipeline(Settings settings) : settings_(settings)
+    {
+        validate_settings(settings);
     }
 
     const Frame &DisplayPipeline::process(const void *pixels, unsigned sw, unsigned sh,

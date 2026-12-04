@@ -168,6 +168,40 @@ the future physical Flipper One mapping.
 
 ## Image tuning
 
+Display settings are loaded at startup from a user-specific `display.conf`:
+
+| Platform | Default location |
+| --- | --- |
+| macOS | `~/Library/Application Support/flipperone-ps1-emulator/display.conf` |
+| Linux (including ARM64) | `$XDG_CONFIG_HOME/flipperone-ps1-emulator/display.conf`, if `XDG_CONFIG_HOME` is an absolute path; otherwise `~/.config/flipperone-ps1-emulator/display.conf` |
+
+If the file does not exist, the application creates it and its parent directories
+with these defaults:
+
+```ini
+# Display pipeline settings. CLI options override these values.
+gamma = 0.85
+contrast = 1.08
+brightness = 0.025
+sharpen = 0.35
+```
+
+Edit the file and restart the emulator to apply changes. Blank lines, whitespace
+and `#` comments (including inline comments) are supported. Omitted keys use
+defaults; duplicate or unknown keys and invalid numbers produce an error with
+the file path and line number. Existing files are never automatically rewritten,
+including on validation failure.
+
+Use `--display-config "/path/to/display.conf"` to choose another location (it is
+also created if missing). This is useful for per-game profiles or a device user
+without a usable `HOME`. The actual path and effective values are printed at
+startup.
+
+Priority is **built-in defaults < config file < CLI overrides**, regardless of
+argument order. The file itself must be valid even when a CLI override is supplied.
+CLI overrides affect only the current run and are not saved to the file.
+`--deadzone` remains a CLI-only input option, not a display setting.
+
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--gamma` | `0.85` | Positive; values below 1 lift shadows |
@@ -214,6 +248,8 @@ clean-exit saves.
 - **Core rejected game:** check the image format, every `.cue` reference and
   the core's BIOS requirements.
 - **BIOS not found:** check `--system-dir` and the core's exact BIOS filenames.
+- **Display config error:** correct the reported file/line or select a different
+  `--display-config` path. An unreadable/invalid config is not silently ignored.
 - **Save restoration error:** back up and move the incompatible `.state` or
   `.srm`, select a fresh save directory, or start from scratch with
   `--no-restore` (a clean exit then overwrites the old files).
