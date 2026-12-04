@@ -80,7 +80,7 @@ The project does not distribute BIOS files or games. Use BIOS dumps from your
 own PlayStation and legally obtained game images.
 
 ```sh
-mkdir -p system saves roms/MediEvil
+mkdir -p system saves roms/Game
 ```
 
 Copy the BIOS files required by your core into `system/`. For example,
@@ -89,15 +89,15 @@ Copy the BIOS files required by your core into `system/`. For example,
 for supported filenames and checksums. Its HLE BIOS fallback can have
 compatibility problems; a valid BIOS dump is recommended.
 
-Copy the game image into `roms/MediEvil/`. A possible layout is:
+Copy the game image into `roms/Game/`. A possible layout is:
 
 ```text
 system/
   scph5501.bin
 roms/
-  MediEvil/
-    MediEvil.cue
-    MediEvil.bin
+  Game/
+    Game.cue
+    Game.bin
 saves/
 ```
 

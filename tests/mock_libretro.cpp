@@ -57,13 +57,17 @@ void retro_unload_game() {}
 void retro_run() {
     input_poll();
     const int16_t input = input_state(0, retro::device_joypad, 0, 0);
+    // Input on other ports must be isolated to zero; a leak shifts the audio
+    // samples and fails the host assertions.
+    const int16_t foreign = input_state(1, retro::device_joypad, 0, 0);
     ++run_count;
     sram[0] = static_cast<uint8_t>(sram[0] + 1);
     // A duplicate (null) frame must be ignored by the frontend.
     video(nullptr, 1, 1, 4);
     const uint32_t pixel = 0xffffff;
     video(&pixel, 1, 1, 4);
-    const int16_t samples[] = {static_cast<int16_t>(run_count), static_cast<int16_t>(sram[0] + input)};
+    const int16_t samples[] = {static_cast<int16_t>(run_count),
+                               static_cast<int16_t>(sram[0] + input + foreign)};
     audio_batch(samples, 1);
     if (!std::getenv("MOCK_KEEP_RUNNING")) environment(7, nullptr);
 }

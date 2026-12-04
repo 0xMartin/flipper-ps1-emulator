@@ -1,8 +1,27 @@
-# Flipper One PS1 emulator
+# PlayStation 1 emulator for Flipper One
 
-A lightweight C++20 libretro frontend for PlayStation 1 games, with a 256×144,
-64-level grayscale display pipeline and an SDL2 simulator for macOS and Linux.
-The intended game target is MediEvil.
+A PlayStation 1 emulator frontend targeting the **Flipper One** and its built-in
+256×144 monochrome display with 64 grayscale levels (6-bit).
+
+This repository contains the source code for:
+
+- **A lightweight C++20 libretro frontend** that dynamically loads a PS1
+  emulator core (e.g. PCSX-ReARMed), runs it headlessly without any GUI/X11
+  dependency, and handles input mapping, audio, frame pacing and save
+  persistence.
+- **An image post-processing pipeline** that converts each emulated frame to
+  grayscale, downscales it to exactly 256×144 and tunes it for a small
+  monochrome display: gamma lift for dark scenes, contrast/brightness boost,
+  edge sharpening and 4×4 ordered dithering quantized to 64 levels.
+- **An SDL2 desktop simulator** (macOS/Linux) that allows basic emulator
+  operation — including the display pipeline simulating the look of the
+  Flipper One screen — to be developed and verified on a desktop, without
+  physical Flipper One hardware. It renders the 256×144 output at 4× scale
+  with a toggleable amber LCD palette, plays audio and maps keyboard and
+  mouse/trackpad to the virtual PS1 controller.
+- **A hardware backend scaffold** prepared for the real Flipper One
+  (evdev input, ALSA audio, display transport), to be implemented once the
+  device APIs are available.
 
 ## Documentation
 

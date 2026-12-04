@@ -18,7 +18,7 @@ The simulator maps the keyboard and mouse/trackpad to a virtual PS1 controller.
 | X | Circle |
 | A | Square |
 | S | Triangle |
-| Q / W | L1 / R1 (camera in MediEvil) |
+| Q / W | L1 / R1 |
 | 1 / 2 | L2 / R2 |
 | Enter | Start |
 | Backspace | Select |

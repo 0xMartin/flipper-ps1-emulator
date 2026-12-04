@@ -167,8 +167,8 @@ Available tests:
 
 | Test | Coverage |
 | --- | --- |
-| `pipeline_tests` | Pixel-format conversion, pitch, block and fractional box scaling, gamma/contrast/brightness/sharpen behavior, dithering, 6-bit packing, input mapping, deadzone rescaling and rejection of invalid settings, frames, touches and buttons |
-| `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, startup/runtime audio order, persistence, restoration, `--no-restore`, and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
+| `pipeline_tests` | Pixel-format conversion (incl. RGB1555 top bit and 565/1555 equivalence), luminance weights, pitch, block and fractional box scaling, maximum core geometry, gamma/contrast/brightness/sharpen behavior and clamping, determinism, exact Bayer dither pattern and tile distribution, 6-bit pack round trip, input mapping, 8-way sectors, deadzone rescaling, button independence and rejection of invalid settings, frames, touches and buttons |
+| `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, input port isolation, startup/runtime audio order, persistence, restoration, `--no-restore`, stop-flag shutdown, lifecycle misuse (run before load, double load, second host) and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
 | `simulator_smoke` | Complete executable with mock core and SDL dummy video/audio drivers |
 
 For host/audio changes, a targeted run is:
@@ -178,7 +178,7 @@ ctest --test-dir build -R '^(host_tests|simulator_smoke)$' --output-on-failure
 ```
 
 Mock tests do not prove compatibility with commercial games, real BIOS files,
-audio devices or hardware. The macOS tests pass, and PCSX-ReARMed/MediEvil
+audio devices or hardware. The macOS tests pass, and PCSX-ReARMed
 startup has been observed; Linux, full gameplay and physical hardware still
 need validation. Record new visual results in the
 [examples gallery](../examples/README.md).
