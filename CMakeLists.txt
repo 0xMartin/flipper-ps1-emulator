@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.16)
+project(flipperone-ps1-emulator LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(SDL2 REQUIRED)
+
+add_library(emulator_common
+    src/dsp/display_pipeline.cpp
+    src/input/input_mapper.cpp)
+target_include_directories(emulator_common PUBLIC src)
+target_compile_options(emulator_common PRIVATE -Wall -Wextra -O2)
+
+add_executable(flipperone-ps1-emulator
+    src/main.cpp
+    src/core/libretro_host.cpp
+    src/backend/simulator_backend.cpp
+    src/backend/flipper_hardware_backend.cpp)
+target_link_libraries(flipperone-ps1-emulator PRIVATE emulator_common SDL2::SDL2 ${CMAKE_DL_LIBS})
+target_compile_options(flipperone-ps1-emulator PRIVATE -Wall -Wextra -O2)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(pipeline_tests tests/pipeline_tests.cpp)
+    target_link_libraries(pipeline_tests PRIVATE emulator_common)
+    target_compile_options(pipeline_tests PRIVATE -Wall -Wextra -O2)
+    add_test(NAME pipeline_tests COMMAND pipeline_tests)
+
+    add_library(mock_libretro SHARED tests/mock_libretro.cpp)
+    target_include_directories(mock_libretro PRIVATE src)
+    target_compile_options(mock_libretro PRIVATE -Wall -Wextra -O2)
+    add_executable(host_tests tests/host_tests.cpp src/core/libretro_host.cpp)
+    target_link_libraries(host_tests PRIVATE emulator_common ${CMAKE_DL_LIBS})
+    target_compile_options(host_tests PRIVATE -Wall -Wextra -O2)
+    add_test(NAME host_tests COMMAND host_tests $<TARGET_FILE:mock_libretro>)
+    add_test(NAME simulator_smoke COMMAND flipperone-ps1-emulator
+        --core $<TARGET_FILE:mock_libretro>
+        --rom ${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.rom
+        --backend sim
+        --system-dir ${CMAKE_CURRENT_BINARY_DIR}/smoke-system
+        --save-dir ${CMAKE_CURRENT_BINARY_DIR}/smoke-saves)
+    set_tests_properties(simulator_smoke PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+endif()
