@@ -111,6 +111,10 @@ first, then state; the state may itself contain and override SRAM.
 - `<ROM-stem>.state`: serialization, when supported.
 - Additional memory-card files may be managed directly by a PS1 core.
 
+With `--no-restore`, startup skips loading `.state` and `.srm`, so the game
+starts from scratch; clean-exit persistence still runs and overwrites them.
+Core-managed memory-card files are not affected by this flag.
+
 Invalid or incompatible files stop startup instead of being overwritten. Use
 separate save directories to avoid ROM-stem and core-version collisions.
 Callbacks capture errors for the host to report rather than throw exceptions

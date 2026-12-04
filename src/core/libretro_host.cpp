@@ -70,10 +70,12 @@ namespace core
     }
     LibretroHost *LibretroHost::active_ = nullptr;
     LibretroHost::LibretroHost(backend::Backend &backend, dsp::Settings settings, float deadzone,
-                               std::filesystem::path system_dir, std::filesystem::path save_dir)
+                               std::filesystem::path system_dir, std::filesystem::path save_dir,
+                               bool restore_saves)
         : backend_(backend), pipeline_(settings), mapper_(deadzone),
           system_dir_(std::filesystem::absolute(system_dir).string()),
-          save_dir_(std::filesystem::absolute(save_dir).string())
+          save_dir_(std::filesystem::absolute(save_dir).string()),
+          restore_saves_(restore_saves)
     {
         if (active_)
             throw std::runtime_error("only one libretro host is supported");
@@ -351,7 +353,10 @@ namespace core
         configure_audio(av.timing.sample_rate);
         state_path_ = std::filesystem::path(save_dir_) / (rom.stem().string() + ".state");
         sram_path_ = std::filesystem::path(save_dir_) / (rom.stem().string() + ".srm");
-        restore();
+        if (restore_saves_)
+            restore();
+        else
+            std::cout << "Save restoration disabled; starting from scratch\n";
         std::cout << "Loaded " << (info.library_name ? info.library_name : "libretro core")
                   << " at " << fps_ << " fps\n";
     }

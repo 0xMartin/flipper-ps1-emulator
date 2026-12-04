@@ -13,7 +13,8 @@ namespace core
     {
     public:
         LibretroHost(backend::Backend &backend, dsp::Settings settings, float deadzone,
-                     std::filesystem::path system_dir, std::filesystem::path save_dir);
+                     std::filesystem::path system_dir, std::filesystem::path save_dir,
+                     bool restore_saves = true);
         ~LibretroHost();
         void load(const std::filesystem::path &core_path, const std::filesystem::path &rom_path);
         void run(const volatile std::sig_atomic_t &stop);
@@ -42,6 +43,7 @@ namespace core
         std::vector<int16_t> startup_audio_;
         void *library_ = nullptr;
         bool initialized_ = false, loaded_ = false, shutdown_ = false;
+        bool restore_saves_ = true;
         bool audio_ready_ = false;
         retro::PixelFormat format_ = retro::rgb1555;
         double fps_ = 60.0;

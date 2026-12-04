@@ -68,6 +68,14 @@ int main(int argc, char** argv) {
         }
         require(std::filesystem::file_size(temp.dir / "game.state") == sizeof(unsigned), "state persistence");
         require(std::filesystem::file_size(temp.dir / "game.srm") == 4, "SRAM persistence");
+        {
+            // --no-restore: existing saves must be ignored, so the core starts from scratch.
+            TestBackend backend;
+            core::LibretroHost host(backend, {}, 0.2f, temp.dir, temp.dir, false);
+            host.load(argv[1], rom);
+            host.run(stop);
+            require(backend.left == 1 && backend.right == 2, "no-restore must start from scratch");
+        }
         { std::ofstream file(temp.dir / "game.state", std::ios::binary | std::ios::trunc); file.put(0); }
         bool rejected = false;
         try {

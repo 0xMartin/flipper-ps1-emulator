@@ -19,7 +19,10 @@ namespace
     {
         out << "Usage: flipperone-ps1-emulator --core PATH --rom PATH --backend sim|flipper\n"
                "       [--system-dir PATH] [--save-dir PATH] [--gamma N] [--contrast N]\n"
-               "       [--brightness N] [--sharpen N] [--deadzone N]\n";
+               "       [--brightness N] [--sharpen N] [--deadzone N] [--no-restore]\n"
+               "\n"
+               "  --no-restore  Start from scratch: skip loading the existing save state\n"
+               "                and SRAM. Exiting cleanly still overwrites them.\n";
     }
 
     float number(const std::string &value, const std::string &name)
@@ -49,6 +52,7 @@ int main(int argc, char **argv)
         std::filesystem::path system_dir = "system", save_dir = "saves";
         dsp::Settings settings;
         float deadzone = 0.2f;
+        bool restore_saves = true;
 
         for (int i = 1; i < argc; ++i)
         {
@@ -57,6 +61,11 @@ int main(int argc, char **argv)
             {
                 usage(std::cout);
                 return 0;
+            }
+            if (arg == "--no-restore")
+            {
+                restore_saves = false;
+                continue;
             }
             if (i + 1 >= argc)
                 throw std::invalid_argument("missing value for " + arg);
@@ -100,7 +109,7 @@ int main(int argc, char **argv)
         else
             backend = std::make_unique<backend::FlipperHardwareBackend>();
 
-        core::LibretroHost host(*backend, settings, deadzone, system_dir, save_dir);
+        core::LibretroHost host(*backend, settings, deadzone, system_dir, save_dir, restore_saves);
         host.load(core, rom);
         host.run(stop_requested);
 

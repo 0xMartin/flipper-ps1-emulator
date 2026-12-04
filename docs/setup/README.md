@@ -194,6 +194,13 @@ save RAM to `<ROM-stem>.srm` and save state to `<ROM-stem>.state`. Both are
 restored automatically on the next launch. Some PS1 cores also manage their own
 memory-card files in the save directory.
 
+To start a game from scratch instead of continuing from the last save, append
+`--no-restore` to the run command. The existing `.state` and `.srm` files are
+then ignored at startup — but a clean exit still **overwrites** them with the
+new session. Back up the old files first, or use a different `--save-dir`, if
+you want to keep the previous progress. Memory-card files managed directly by
+the core are unaffected by this flag.
+
 Use separate `--save-dir` directories for different cores or games with the same
 ROM stem. Save files may be incompatible across core versions. Back up or move
 incompatible files before switching versions; restoration failures stop startup
@@ -208,7 +215,8 @@ clean-exit saves.
   the core's BIOS requirements.
 - **BIOS not found:** check `--system-dir` and the core's exact BIOS filenames.
 - **Save restoration error:** back up and move the incompatible `.state` or
-  `.srm`, or select a fresh save directory.
+  `.srm`, select a fresh save directory, or start from scratch with
+  `--no-restore` (a clean exit then overwrites the old files).
 - **Audio submitted before configuration:** rebuild the current source. The
   host now buffers initialization audio until the core supplies its sample rate.
 - **Shutdown stalls:** the host cannot complete a clean exit while a core call
