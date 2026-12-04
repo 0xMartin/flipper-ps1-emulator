@@ -2,6 +2,7 @@
 
 [Project overview](../../README.md) ·
 [Setup and usage](../setup/README.md) ·
+[Controls](../controls/README.md) ·
 [Implementation](../implementation/README.md)
 
 ## SDL2 simulator

@@ -8,7 +8,8 @@ The intended game target is MediEvil.
 
 | Guide | Contents |
 | --- | --- |
-| [Setup and usage](docs/setup/README.md) | Dependencies, RetroArch installation, PCSX-ReARMed core, BIOS and game setup, building, running, controls and troubleshooting |
+| [Setup and usage](docs/setup/README.md) | Dependencies, RetroArch installation, PCSX-ReARMed core, BIOS and game setup, building, running and troubleshooting |
+| [Controls](docs/controls/README.md) | Simulator keyboard/mouse/trackpad bindings and a reserved section for the future physical Flipper One mapping |
 | [Implementation and development](docs/implementation/README.md) | Architecture, libretro callbacks, DSP, input mapping, audio, persistence, tests and hardware integration |
 | [Examples and gallery](docs/examples/README.md) | Simulator screenshots and a section for future physical Flipper One tests |
 

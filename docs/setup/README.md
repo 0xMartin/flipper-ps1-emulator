@@ -1,6 +1,7 @@
 # Setup and usage
 
 [Project overview](../../README.md) ·
+[Controls](../controls/README.md) ·
 [Implementation](../implementation/README.md) ·
 [Examples](../examples/README.md)
 
@@ -161,22 +162,9 @@ It starts with an amber LCD palette; F1 switches to raw monochrome.
 
 ## Controls
 
-| Simulator input | PS1 / virtual control |
-| --- | --- |
-| Arrow keys | D-pad |
-| Z / X | Cross / Circle |
-| A / S | Square / Triangle |
-| Q / W | L1 / R1 (camera) |
-| 1 / 2 | L2 / R2 |
-| Enter / Backspace | Start / Select |
-| Hold left mouse button and drag, or click and drag on a trackpad | Relative virtual touchpad; 8-way D-pad and left analog stick |
-| F1 | Toggle amber / monochrome |
-| Escape | Exit and save |
-
-Dragging accumulates a virtual stick offset; releasing the mouse button or
-losing window focus centers it. Keyboard and touch directions combine. Analog
-input usage depends on the core and game. These are simulator bindings, not a
-confirmed mapping for the final hardware.
+Keyboard, mouse/trackpad and hotkey bindings are documented in the
+[controls guide](../controls/README.md), together with a reserved section for
+the future physical Flipper One mapping.
 
 ## Image tuning
 
