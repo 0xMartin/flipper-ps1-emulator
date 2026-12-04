@@ -5,15 +5,18 @@
 #include <stdexcept>
 
 namespace input {
+
 InputMapper::InputMapper(float deadzone) : deadzone_(deadzone) {
     if (!std::isfinite(deadzone) || deadzone < 0 || deadzone >= 1)
         throw std::invalid_argument("deadzone must be in [0, 1)");
 }
+
 void InputMapper::set_button(Button button, bool pressed) {
     if (static_cast<unsigned>(button) >= buttons_.size())
         throw std::invalid_argument("invalid button");
     buttons_[button] = pressed;
 }
+
 void InputMapper::set_touch(float x, float y, bool active) {
     if (!std::isfinite(x) || !std::isfinite(y))
         throw std::invalid_argument("invalid touch position");
@@ -28,6 +31,7 @@ void InputMapper::set_touch(float x, float y, bool active) {
         y_ *= scale;
     }
 }
+
 int16_t InputMapper::state(unsigned device, unsigned index, unsigned id) const {
     if (device == retro::device_joypad && index == 0 && id < buttons_.size()) {
         bool pressed = buttons_[id];
@@ -42,4 +46,5 @@ int16_t InputMapper::state(unsigned device, unsigned index, unsigned id) const {
         return static_cast<int16_t>((id == 0 ? x_ : y_) * 32767);
     return 0;
 }
+
 } // namespace input
