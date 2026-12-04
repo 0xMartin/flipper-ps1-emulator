@@ -1,8 +1,7 @@
 # Flipper One PS1 emulator
 
 A lightweight C++20 libretro frontend for PlayStation 1 games, with a 256×144,
-64-level grayscale display pipeline and an SDL2 simulator for macOS and Linux.
-The intended game target is MediEvil.
+64-level grayscale display pipeline for Flipper One. Also includes an SDL2 simulator.
 
 ## Documentation
 

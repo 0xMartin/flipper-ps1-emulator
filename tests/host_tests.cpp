@@ -61,6 +61,23 @@ int main(int argc, char** argv) {
         require(load_fails(temp.dir / "missing-core.so", rom), "missing core must be rejected");
         require(load_fails(argv[1], temp.dir / "missing.bin"), "missing ROM must be rejected");
         require(load_fails(argv[1], temp.dir), "directory ROM must be rejected");
+        {
+            // Lifecycle misuse must be rejected: run() before load, a second
+            // simultaneous host and loading twice into one host.
+            TestBackend backend;
+            core::LibretroHost host(backend, {}, 0.2f, temp.dir, temp.dir);
+            bool threw = false;
+            try { host.run(stop); } catch (const std::runtime_error&) { threw = true; }
+            require(threw, "run without a loaded game must be rejected");
+            threw = false;
+            try { core::LibretroHost second(backend, {}, 0.2f, temp.dir, temp.dir); }
+            catch (const std::runtime_error&) { threw = true; }
+            require(threw, "second simultaneous host must be rejected");
+            host.load(argv[1], rom);
+            threw = false;
+            try { host.load(argv[1], rom); } catch (const std::runtime_error&) { threw = true; }
+            require(threw, "double load must be rejected");
+        }
         for (int pass = 1; pass <= 2; ++pass) {
             TestBackend backend;
             core::LibretroHost host(backend, {}, 0.2f, temp.dir, temp.dir);
@@ -81,6 +98,22 @@ int main(int argc, char** argv) {
             host.load(argv[1], rom);
             host.run(stop);
             require(backend.left == 1 && backend.right == 2, "no-restore must start from scratch");
+        }
+        {
+            // A stop flag raised before run() must prevent any frame from
+            // executing while still persisting state and SRAM cleanly.
+            const auto rom3 = temp.dir / "game3.bin";
+            { std::ofstream file(rom3, std::ios::binary); file.write("rom", 3); }
+            volatile std::sig_atomic_t stopped = 1;
+            TestBackend backend;
+            core::LibretroHost host(backend, {}, 0.2f, temp.dir, temp.dir);
+            host.load(argv[1], rom3);
+            host.run(stopped);
+            require(backend.video_frames == 0, "stop flag must prevent frames");
+            require(std::filesystem::file_size(temp.dir / "game3.state") == sizeof(unsigned),
+                    "stopped run still persists state");
+            require(std::filesystem::file_size(temp.dir / "game3.srm") == 4,
+                    "stopped run still persists SRAM");
         }
         { std::ofstream file(temp.dir / "game.state", std::ios::binary | std::ios::trunc); file.put(0); }
         bool rejected = false;
