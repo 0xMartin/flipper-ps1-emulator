@@ -20,6 +20,8 @@ namespace dsp
         float sharpen = 0.35f;
     };
 
+    void validate_settings(const Settings &settings);
+
     class DisplayPipeline
     {
     public:

@@ -1,10 +1,12 @@
 #include "backend/flipper_hardware_backend.h"
 #include "backend/simulator_backend.h"
 #include "core/libretro_host.h"
+#include "dsp/display_config.h"
 #include <csignal>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -20,7 +22,10 @@ namespace
         out << "Usage: flipperone-ps1-emulator --core PATH --rom PATH --backend sim|flipper\n"
                "       [--system-dir PATH] [--save-dir PATH] [--gamma N] [--contrast N]\n"
                "       [--brightness N] [--sharpen N] [--deadzone N] [--no-restore]\n"
+               "       [--display-config PATH]\n"
                "\n"
+               "  --display-config PATH  Load/create display settings at PATH instead of\n"
+               "                         the user config directory. CLI values take priority.\n"
                "  --no-restore  Start from scratch: skip loading the existing save state\n"
                "                and SRAM. Exiting cleanly still overwrites them.\n";
     }
@@ -50,7 +55,8 @@ int main(int argc, char **argv)
     {
         std::string core, rom, backend_name;
         std::filesystem::path system_dir = "system", save_dir = "saves";
-        dsp::Settings settings;
+        std::filesystem::path display_config;
+        std::optional<float> gamma, contrast, brightness, sharpen;
         float deadzone = 0.2f;
         bool restore_saves = true;
 
@@ -80,14 +86,16 @@ int main(int argc, char **argv)
                 system_dir = value;
             else if (arg == "--save-dir")
                 save_dir = value;
+            else if (arg == "--display-config")
+                display_config = value;
             else if (arg == "--gamma")
-                settings.gamma = number(value, arg);
+                gamma = number(value, arg);
             else if (arg == "--contrast")
-                settings.contrast = number(value, arg);
+                contrast = number(value, arg);
             else if (arg == "--brightness")
-                settings.brightness = number(value, arg);
+                brightness = number(value, arg);
             else if (arg == "--sharpen")
-                settings.sharpen = number(value, arg);
+                sharpen = number(value, arg);
             else if (arg == "--deadzone")
                 deadzone = number(value, arg);
             else
@@ -99,6 +107,18 @@ int main(int argc, char **argv)
             usage(std::cerr);
             throw std::invalid_argument("core, ROM and a valid backend are required");
         }
+
+        if (display_config.empty())
+            display_config = dsp::default_display_config_path();
+        auto settings = dsp::load_or_create_display_config(display_config);
+        if (gamma) settings.gamma = *gamma;
+        if (contrast) settings.contrast = *contrast;
+        if (brightness) settings.brightness = *brightness;
+        if (sharpen) settings.sharpen = *sharpen;
+        dsp::validate_settings(settings);
+        std::cout << "Display config: " << display_config.string()
+                  << " (gamma=" << settings.gamma << ", contrast=" << settings.contrast
+                  << ", brightness=" << settings.brightness << ", sharpen=" << settings.sharpen << ")\n";
 
         std::signal(SIGINT, stop_handler);
         std::signal(SIGTERM, stop_handler);

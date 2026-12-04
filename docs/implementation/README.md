@@ -21,7 +21,7 @@ libretro core
 | --- | --- |
 | [main.cpp](../../src/main.cpp) | CLI parsing, backend selection and signal handlers |
 | [core/](../../src/core/) | Dynamic loading, minimal libretro ABI, callbacks, pacing and persistence |
-| [dsp/](../../src/dsp/) | Display processing and packed 6-bit transport buffer |
+| [dsp/](../../src/dsp/) | Display processing, persistent display configuration and packed 6-bit transport buffer |
 | [input/](../../src/input/) | Virtual PS1 buttons, touch deadzone and stick/D-pad conversion |
 | [backend/](../../src/backend/) | Display/audio/input interfaces, SDL2 simulator and hardware scaffold |
 | [tests/](../../tests/) | Pipeline/input tests, mock core and host integration tests |
@@ -67,6 +67,16 @@ multi-disc switching, rewind, fast-forward or multiplayer.
 Defaults are gamma `0.85`, contrast `1.08`, brightness `0.025` and sharpen
 `0.35`. The full image is stretched to 16:9; aspect-ratio correction and cropping
 are not currently implemented.
+
+[display_config.cpp](../../src/dsp/display_config.cpp) loads or creates the
+user's `display.conf` before a backend is initialized. It uses the macOS
+Application Support directory or the Linux XDG config directory, with an
+explicit `--display-config` override. The simple `key = number` format requires
+no additional library; numbers use the classic locale. Missing keys retain
+defaults. Unknown/duplicate keys, malformed values and I/O errors stop startup.
+Validation is shared with the pipeline constructor. CLI values take precedence
+without rewriting the file. See [image tuning](../setup/README.md#image-tuning)
+for paths and examples.
 
 `dsp::pack_6bit` packs pixels in display order, four pixels per three bytes,
 most-significant bits first. One frame occupies **27,648 bytes**. This is a
@@ -170,6 +180,8 @@ Available tests:
 | `pipeline_tests` | Pixel-format conversion (incl. RGB1555 top bit and 565/1555 equivalence), luminance weights, pitch, block and fractional box scaling, maximum core geometry, gamma/contrast/brightness/sharpen behavior and clamping, determinism, exact Bayer dither pattern and tile distribution, 6-bit pack round trip, input mapping, 8-way sectors, deadzone rescaling, button independence and rejection of invalid settings, frames, touches and buttons |
 | `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, input port isolation, startup/runtime audio order, persistence, restoration, `--no-restore`, stop-flag shutdown, lifecycle misuse (run before load, double load, second host) and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
 | `simulator_smoke` | Complete executable with mock core and SDL dummy video/audio drivers |
+| `display_config_tests` | User config paths, default file creation/reload, partial profiles, comments, invalid settings and I/O failures |
+| `display_config_cli` | End-to-end creation, file loading, CLI priority without rewriting the profile, and invalid-config exit diagnostics |
 
 For host/audio changes, a targeted run is:
 
