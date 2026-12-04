@@ -9,6 +9,7 @@
 
 namespace backend
 {
+
     namespace
     {
         std::runtime_error sdl_error(const char *operation)
@@ -16,6 +17,7 @@ namespace backend
             return std::runtime_error(std::string(operation) + ": " + SDL_GetError());
         }
     }
+
     SimulatorBackend::SimulatorBackend()
     {
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS) != 0)
@@ -51,6 +53,7 @@ namespace backend
             throw;
         }
     }
+
     SimulatorBackend::~SimulatorBackend()
     {
         if (audio_)
@@ -60,6 +63,7 @@ namespace backend
         SDL_DestroyWindow(window_);
         SDL_Quit();
     }
+
     void SimulatorBackend::present(const dsp::Frame &frame)
     {
         std::array<uint32_t, dsp::width * dsp::height> pixels{};
@@ -76,6 +80,7 @@ namespace backend
             throw sdl_error("SDL rendering");
         SDL_RenderPresent(renderer_);
     }
+
     void SimulatorBackend::configure(double sample_rate)
     {
         if (!std::isfinite(sample_rate) || sample_rate < 1000 || sample_rate > 384000)
@@ -99,6 +104,7 @@ namespace backend
         sample_rate_ = rate;
         SDL_PauseAudioDevice(audio_, 0);
     }
+
     void SimulatorBackend::submit(const int16_t *samples, std::size_t frames)
     {
         if (!audio_)
@@ -116,6 +122,7 @@ namespace backend
         if (frames && SDL_QueueAudio(audio_, samples, static_cast<Uint32>(frames * 2 * sizeof(int16_t))) != 0)
             throw sdl_error("SDL_QueueAudio");
     }
+
     bool SimulatorBackend::poll(input::InputMapper &mapper)
     {
         SDL_Event event;
@@ -159,4 +166,5 @@ namespace backend
         mapper.set_touch(touch_x_, touch_y_, dragging_);
         return running;
     }
+    
 } // namespace backend

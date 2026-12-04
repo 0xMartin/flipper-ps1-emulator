@@ -3,6 +3,7 @@
 
 namespace backend
 {
+
     class FlipperHardwareBackend final : public Backend
     {
     public:
@@ -15,4 +16,5 @@ namespace backend
     private:
         void send_frame_to_rp2350b(const uint8_t *data, std::size_t len);
     };
+    
 } // namespace backend

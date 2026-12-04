@@ -18,6 +18,7 @@ namespace retro
         xrgb8888 = 1,
         rgb565 = 2
     };
+
     struct GameInfo
     {
         const char *path;
@@ -25,6 +26,7 @@ namespace retro
         std::size_t size;
         const char *meta;
     };
+
     struct SystemInfo
     {
         const char *library_name;
@@ -33,25 +35,30 @@ namespace retro
         bool need_fullpath;
         bool block_extract;
     };
+
     struct Geometry
     {
         unsigned base_width, base_height, max_width, max_height;
         float aspect_ratio;
     };
+
     struct Timing
     {
         double fps, sample_rate;
     };
+
     struct AvInfo
     {
         Geometry geometry;
         Timing timing;
     };
+
     struct Variable
     {
         const char *key;
         const char *value;
     };
+
     struct Message
     {
         const char *msg;
@@ -64,4 +71,5 @@ namespace retro
     using AudioBatch = std::size_t (*)(const int16_t *, std::size_t);
     using InputPoll = void (*)();
     using InputState = int16_t (*)(unsigned, unsigned, unsigned, unsigned);
+    
 } // namespace retro

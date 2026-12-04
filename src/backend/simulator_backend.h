@@ -4,6 +4,7 @@
 
 namespace backend
 {
+    
     class SimulatorBackend final : public Backend
     {
     public:
@@ -24,4 +25,5 @@ namespace backend
         bool dragging_ = false;
         float touch_x_ = 0, touch_y_ = 0;
     };
+
 } // namespace backend

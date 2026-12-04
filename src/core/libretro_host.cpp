@@ -12,6 +12,7 @@
 
 namespace core
 {
+
     namespace
     {
         template <typename T>
@@ -27,6 +28,7 @@ namespace core
             std::memcpy(&result, &address, sizeof(result));
             return result;
         }
+
         std::vector<uint8_t> read_file(const std::filesystem::path &path)
         {
             std::ifstream file(path, std::ios::binary | std::ios::ate);
@@ -41,6 +43,7 @@ namespace core
                 throw std::runtime_error("cannot read " + path.string());
             return bytes;
         }
+
         void write_atomic(const std::filesystem::path &path, const void *data, std::size_t size)
         {
             auto temp = path;
@@ -55,6 +58,7 @@ namespace core
             }
             std::filesystem::rename(temp, path);
         }
+
         void core_log(int level, const char *format, ...)
         {
             std::fprintf(stderr, "[core %d] ", level);
@@ -63,12 +67,15 @@ namespace core
             std::vfprintf(stderr, format, args);
             va_end(args);
         }
+
         struct LogCallback
         {
             void (*log)(int, const char *, ...);
         };
     }
+
     LibretroHost *LibretroHost::active_ = nullptr;
+
     LibretroHost::LibretroHost(backend::Backend &backend, dsp::Settings settings, float deadzone,
                                std::filesystem::path system_dir, std::filesystem::path save_dir,
                                bool restore_saves)
@@ -83,6 +90,7 @@ namespace core
         std::filesystem::create_directories(save_dir_);
         active_ = this;
     }
+
     LibretroHost::~LibretroHost()
     {
         if (loaded_)
@@ -93,17 +101,20 @@ namespace core
             dlclose(library_);
         active_ = nullptr;
     }
+
     void LibretroHost::fail(const std::string &message)
     {
         if (error_.empty())
             error_ = message;
         shutdown_ = true;
     }
+
     void LibretroHost::check_error() const
     {
         if (!error_.empty())
             throw std::runtime_error(error_);
     }
+
     void LibretroHost::configure_audio(double sample_rate)
     {
         backend_.configure(sample_rate);
@@ -114,6 +125,7 @@ namespace core
             startup_audio_.clear();
         }
     }
+
     bool LibretroHost::environment(unsigned cmd, void *data)
     {
         auto &h = *active_;
@@ -239,6 +251,7 @@ namespace core
             return false;
         }
     }
+
     void LibretroHost::video(const void *data, unsigned width, unsigned height, std::size_t pitch)
     {
         if (!data)
@@ -253,11 +266,13 @@ namespace core
             h.fail(e.what());
         }
     }
+
     void LibretroHost::audio(int16_t left, int16_t right)
     {
         const int16_t samples[] = {left, right};
         audio_batch(samples, 1);
     }
+
     std::size_t LibretroHost::audio_batch(const int16_t *data, std::size_t frames)
     {
         auto &h = *active_;
@@ -287,11 +302,13 @@ namespace core
             return 0;
         }
     }
+
     void LibretroHost::input_poll() {}
     int16_t LibretroHost::input_state(unsigned port, unsigned device, unsigned index, unsigned id)
     {
         return port == 0 ? active_->mapper_.state(device, index, id) : 0;
     }
+
     void LibretroHost::load(const std::filesystem::path &core_path, const std::filesystem::path &rom_path)
     {
         if (library_)
@@ -360,6 +377,7 @@ namespace core
         std::cout << "Loaded " << (info.library_name ? info.library_name : "libretro core")
                   << " at " << fps_ << " fps\n";
     }
+
     void LibretroHost::restore()
     {
         if (std::filesystem::exists(sram_path_))
@@ -378,6 +396,7 @@ namespace core
                 throw std::runtime_error("cannot restore state: " + state_path_.string());
         }
     }
+
     void LibretroHost::persist()
     {
         const auto sram_size = memory_size_(retro::memory_save_ram);
@@ -397,6 +416,7 @@ namespace core
             write_atomic(state_path_, state.data(), state.size());
         }
     }
+
     void LibretroHost::run(const volatile std::sig_atomic_t &stop)
     {
         if (!loaded_)
@@ -416,4 +436,5 @@ namespace core
         check_error();
         persist();
     }
+    
 } // namespace core
