@@ -167,8 +167,8 @@ Available tests:
 
 | Test | Coverage |
 | --- | --- |
-| `pipeline_tests` | Pixel conversion, pitch, scaling, gamma, dithering, packing and input mapping |
-| `host_tests` | Mock-core loading, startup/runtime audio order, callbacks, persistence, restoration and corrupt-state rejection |
+| `pipeline_tests` | Pixel-format conversion, pitch, block and fractional box scaling, gamma/contrast/brightness/sharpen behavior, dithering, 6-bit packing, input mapping, deadzone rescaling and rejection of invalid settings, frames, touches and buttons |
+| `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, startup/runtime audio order, persistence, restoration, `--no-restore`, and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
 | `simulator_smoke` | Complete executable with mock core and SDL dummy video/audio drivers |
 
 For host/audio changes, a targeted run is:

@@ -37,10 +37,19 @@ void retro_get_system_av_info(retro::AvInfo* info) {
 bool retro_load_game(const retro::GameInfo* game) {
     retro::PixelFormat format = retro::xrgb8888;
     retro::Variable var{"test_option", nullptr};
+    bool can_dupe = false;
+    const char* system_dir = nullptr;
+    const char* save_dir = nullptr;
     const int16_t startup_samples[] = {30, 40, 50, 60};
     if (audio_batch(startup_samples, 2) != 2) return false;
+    // Environment contract: can-dupe, directories, pixel format, options and
+    // rejection of unknown commands.
     return game && game->path && game->size >= 3 && game->data &&
            std::memcmp(game->data, "rom", 3) == 0 &&
+           environment(3, &can_dupe) && can_dupe &&
+           environment(9, &system_dir) && system_dir && *system_dir &&
+           environment(31, &save_dir) && save_dir && *save_dir &&
+           !environment(999999, nullptr) &&
            environment(10, &format) && environment(15, &var) &&
            var.value && std::strcmp(var.value, "enabled") == 0;
 }
@@ -50,6 +59,8 @@ void retro_run() {
     const int16_t input = input_state(0, retro::device_joypad, 0, 0);
     ++run_count;
     sram[0] = static_cast<uint8_t>(sram[0] + 1);
+    // A duplicate (null) frame must be ignored by the frontend.
+    video(nullptr, 1, 1, 4);
     const uint32_t pixel = 0xffffff;
     video(&pixel, 1, 1, 4);
     const int16_t samples[] = {static_cast<int16_t>(run_count), static_cast<int16_t>(sram[0] + input)};

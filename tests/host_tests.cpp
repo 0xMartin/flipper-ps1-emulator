@@ -39,10 +39,7 @@ struct TempFiles {
     std::filesystem::path dir;
     ~TempFiles() {
         std::error_code ec;
-        std::filesystem::remove(dir / "game.bin", ec);
-        std::filesystem::remove(dir / "game.state", ec);
-        std::filesystem::remove(dir / "game.srm", ec);
-        std::filesystem::remove(dir, ec);
+        std::filesystem::remove_all(dir, ec);
     }
 };
 }
@@ -55,6 +52,15 @@ int main(int argc, char** argv) {
         const auto rom = temp.dir / "game.bin";
         { std::ofstream file(rom, std::ios::binary); file.write("rom", 3); }
         volatile std::sig_atomic_t stop = 0;
+        auto load_fails = [&](const std::filesystem::path& core_path, const std::filesystem::path& rom_path) {
+            TestBackend backend;
+            core::LibretroHost host(backend, {}, 0.2f, temp.dir, temp.dir);
+            try { host.load(core_path, rom_path); } catch (const std::runtime_error&) { return true; }
+            return false;
+        };
+        require(load_fails(temp.dir / "missing-core.so", rom), "missing core must be rejected");
+        require(load_fails(argv[1], temp.dir / "missing.bin"), "missing ROM must be rejected");
+        require(load_fails(argv[1], temp.dir), "directory ROM must be rejected");
         for (int pass = 1; pass <= 2; ++pass) {
             TestBackend backend;
             core::LibretroHost host(backend, {}, 0.2f, temp.dir, temp.dir);
@@ -84,6 +90,11 @@ int main(int argc, char** argv) {
             host.load(argv[1], rom);
         } catch (const std::runtime_error&) { rejected = true; }
         require(rejected && std::filesystem::file_size(temp.dir / "game.state") == 1, "corrupt state must not be overwritten");
+        const auto rom2 = temp.dir / "game2.bin";
+        { std::ofstream file(rom2, std::ios::binary); file.write("rom", 3); }
+        { std::ofstream file(temp.dir / "game2.srm", std::ios::binary); file.write("xx", 2); }
+        require(load_fails(argv[1], rom2), "mismatched SRAM size must be rejected");
+        require(std::filesystem::file_size(temp.dir / "game2.srm") == 2, "mismatched SRAM must not be overwritten");
         std::cout << "host integration tests passed\n";
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
