@@ -129,7 +129,7 @@ time, including for the current hardware scaffold.
 ```sh
 ./build/flipperone-ps1-emulator \
   --core "$HOME/Library/Application Support/RetroArch/cores/pcsx_rearmed_libretro.dylib" \
-  --rom "./roms/MediEvil/MediEvil.cue" \
+  --rom "./roms/Game/Game.cue" \
   --backend sim \
   --system-dir ./system \
   --save-dir ./saves
@@ -142,7 +142,7 @@ Replace the example core path with the one shown by RetroArch:
 ```sh
 ./build/flipperone-ps1-emulator \
   --core "/absolute/path/to/pcsx_rearmed_libretro.so" \
-  --rom "./roms/MediEvil/MediEvil.cue" \
+  --rom "./roms/Game/Game.cue" \
   --backend sim \
   --system-dir ./system \
   --save-dir ./saves
