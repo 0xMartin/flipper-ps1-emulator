@@ -1,8 +1,7 @@
 # PlayStation 1 emulator for Flipper One
 
 A PlayStation 1 emulator frontend targeting the **Flipper One** and its built-in
-256×144 monochrome display with 64 grayscale levels (6-bit). The intended game
-target is MediEvil.
+256×144 monochrome display with 64 grayscale levels (6-bit).
 
 This repository contains the source code for:
 

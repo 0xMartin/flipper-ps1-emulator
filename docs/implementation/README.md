@@ -178,7 +178,7 @@ ctest --test-dir build -R '^(host_tests|simulator_smoke)$' --output-on-failure
 ```
 
 Mock tests do not prove compatibility with commercial games, real BIOS files,
-audio devices or hardware. The macOS tests pass, and PCSX-ReARMed/MediEvil
+audio devices or hardware. The macOS tests pass, and PCSX-ReARMed
 startup has been observed; Linux, full gameplay and physical hardware still
 need validation. Record new visual results in the
 [examples gallery](../examples/README.md).
