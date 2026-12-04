@@ -1,0 +1,232 @@
+# Setup and usage
+
+[Project overview](../../README.md) ·
+[Implementation](../implementation/README.md) ·
+[Examples](../examples/README.md)
+
+Run terminal commands below from the project root unless stated otherwise.
+
+## 1. Install build dependencies
+
+You need a C++20 compiler, CMake 3.16+ and SDL2 development files.
+
+### macOS
+
+Install Apple's command-line developer tools if they are not already installed:
+
+```sh
+xcode-select --install
+```
+
+With [Homebrew](https://brew.sh/) installed:
+
+```sh
+brew install cmake sdl2
+```
+
+### Linux (Debian / Ubuntu)
+
+```sh
+sudo apt update
+sudo apt install build-essential cmake libsdl2-dev
+```
+
+Other distributions need their equivalent compiler, CMake and SDL2 development
+packages.
+
+## 2. Install RetroArch and the PlayStation core
+
+RetroArch is a convenient way to obtain a libretro core; it is **not required
+to remain running**, and this project does not launch it. You can also provide
+a separately built compatible core directly.
+
+1. Download the desktop version of [RetroArch](https://www.retroarch.com/platforms.html)
+   for your OS and CPU architecture. On macOS, install the app in Applications;
+   on Linux, follow the instructions for your chosen distribution/package.
+2. Open RetroArch.
+3. Go to **Main Menu > Online Updater > Core Downloader**.
+4. Download **Sony - PlayStation (PCSX ReARMed)**.
+5. Open **Settings > Directory > Cores** and note the actual core directory.
+6. Locate `pcsx_rearmed_libretro.dylib` on macOS or
+   `pcsx_rearmed_libretro.so` on Linux. Use this file for `--core`.
+
+The usual macOS path is:
+
+```text
+~/Library/Application Support/RetroArch/cores/pcsx_rearmed_libretro.dylib
+```
+
+Linux paths depend on how RetroArch was installed; use the directory displayed
+in its settings rather than assuming a fixed path. Sandboxed packages may store
+cores inside their own application data directories.
+
+If Core Downloader is missing, check **Settings > User Interface > Menu Item
+Visibility > Show Core Downloader**. Some packaged builds require cores to be
+installed through their package manager or manually instead. See the official
+[core installation guide](https://docs.libretro.com/guides/download-cores/).
+The [Libretro buildbot](https://buildbot.libretro.com/nightly/) also provides
+core archives: choose your OS and architecture, then extract the core library.
+
+**Architecture must match:** use an ARM64 core with a native Apple Silicon
+build, an x86_64 core with an Intel build, and the matching architecture on Linux.
+Choose a software-rendering core; hardware-rendered libretro contexts are not
+implemented. SwanStation is another intended target, but compatibility with
+this minimal frontend has not been verified.
+
+## 3. Prepare BIOS and game files
+
+The project does not distribute BIOS files or games. Use BIOS dumps from your
+own PlayStation and legally obtained game images.
+
+```sh
+mkdir -p system saves roms/MediEvil
+```
+
+Copy the BIOS files required by your core into `system/`. For example,
+`scph5501.bin` is a supported US BIOS for PCSX-ReARMed. Consult the official
+[PCSX-ReARMed BIOS documentation](https://docs.libretro.com/library/pcsx_rearmed/#bios)
+for supported filenames and checksums. Its HLE BIOS fallback can have
+compatibility problems; a valid BIOS dump is recommended.
+
+Copy the game image into `roms/MediEvil/`. A possible layout is:
+
+```text
+system/
+  scph5501.bin
+roms/
+  MediEvil/
+    MediEvil.cue
+    MediEvil.bin
+saves/
+```
+
+This is only an example: multi-track images may contain multiple `.bin` files.
+Preserve every file referenced by the `.cue` and their relative filenames.
+Pass the `.cue`, not a single track's `.bin`, for a cue-sheet game.
+`.chd` and `.pbp` can also be passed when supported by the chosen core.
+
+`--system-dir` controls the BIOS directory for this frontend. Changing
+RetroArch's system directory does not change this project's directory.
+
+## 4. Build and test
+
+The same commands apply to macOS and Linux:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+The executable is `build/flipperone-ps1-emulator`. SDL2 is required at configure
+time, including for the current hardware scaffold.
+
+## 5. Run the simulator
+
+### macOS
+
+```sh
+./build/flipperone-ps1-emulator \
+  --core "$HOME/Library/Application Support/RetroArch/cores/pcsx_rearmed_libretro.dylib" \
+  --rom "./roms/MediEvil/MediEvil.cue" \
+  --backend sim \
+  --system-dir ./system \
+  --save-dir ./saves
+```
+
+### Linux
+
+Replace the example core path with the one shown by RetroArch:
+
+```sh
+./build/flipperone-ps1-emulator \
+  --core "/absolute/path/to/pcsx_rearmed_libretro.so" \
+  --rom "./roms/MediEvil/MediEvil.cue" \
+  --backend sim \
+  --system-dir ./system \
+  --save-dir ./saves
+```
+
+Quote paths containing spaces. A shell line-continuation `\` must be the **last
+character on the line**, with no trailing spaces. Relative paths are resolved
+from the terminal's current working directory. System and save directories are
+created if missing.
+
+The simulator opens a 1024×576 window displaying the 256×144 output at 4× scale.
+It starts with an amber LCD palette; F1 switches to raw monochrome.
+
+```sh
+./build/flipperone-ps1-emulator --help
+```
+
+## Controls
+
+| Simulator input | PS1 / virtual control |
+| --- | --- |
+| Arrow keys | D-pad |
+| Z / X | Cross / Circle |
+| A / S | Square / Triangle |
+| Q / W | L1 / R1 (camera) |
+| 1 / 2 | L2 / R2 |
+| Enter / Backspace | Start / Select |
+| Hold left mouse button and drag, or click and drag on a trackpad | Relative virtual touchpad; 8-way D-pad and left analog stick |
+| F1 | Toggle amber / monochrome |
+| Escape | Exit and save |
+
+Dragging accumulates a virtual stick offset; releasing the mouse button or
+losing window focus centers it. Keyboard and touch directions combine. Analog
+input usage depends on the core and game. These are simulator bindings, not a
+confirmed mapping for the final hardware.
+
+## Image tuning
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--gamma` | `0.85` | Positive; values below 1 lift shadows |
+| `--contrast` | `1.08` | Nonnegative contrast multiplier |
+| `--brightness` | `0.025` | Additive normalized brightness |
+| `--sharpen` | `0.35` | Nonnegative unsharp-mask strength |
+| `--deadzone` | `0.2` | Touch deadzone in `[0,1)` |
+
+For example, append these options to either run command:
+
+```sh
+--gamma 0.8 --contrast 1.1 --brightness 0.03 --sharpen 0.4
+```
+
+The source frame is stretched to 16:9 without aspect-ratio correction or
+cropping. See the [display pipeline](../implementation/README.md#display-pipeline)
+for processing details.
+
+## Saves and exit
+
+Escape, closing the window, Ctrl-C/SIGINT, SIGTERM or a core-requested shutdown
+requests a clean exit. When the core returns control, the host writes supported
+save RAM to `<ROM-stem>.srm` and save state to `<ROM-stem>.state`. Both are
+restored automatically on the next launch. Some PS1 cores also manage their own
+memory-card files in the save directory.
+
+Use separate `--save-dir` directories for different cores or games with the same
+ROM stem. Save files may be incompatible across core versions. Back up or move
+incompatible files before switching versions; restoration failures stop startup
+rather than overwrite them. Forced termination or a crash cannot trigger
+clean-exit saves.
+
+## Troubleshooting
+
+- **Cannot load core:** verify the path, `.dylib`/`.so` extension and CPU
+  architecture. This frontend loads a library, not the RetroArch application.
+- **Core rejected game:** check the image format, every `.cue` reference and
+  the core's BIOS requirements.
+- **BIOS not found:** check `--system-dir` and the core's exact BIOS filenames.
+- **Save restoration error:** back up and move the incompatible `.state` or
+  `.srm`, or select a fresh save directory.
+- **Audio submitted before configuration:** rebuild the current source. The
+  host now buffers initialization audio until the core supplies its sample rate.
+- **Shutdown stalls:** the host cannot complete a clean exit while a core call
+  does not return. A real-core headless check encountered this; full gameplay
+  and shutdown compatibility still require validation.
+- **`--backend flipper` fails:** expected for now; only the simulator works.
+
+For source changes and tests, continue with the
+[implementation guide](../implementation/README.md).
