@@ -26,7 +26,7 @@ namespace backend
         {
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
             window_ = SDL_CreateWindow("Flipper One PS1 simulator", SDL_WINDOWPOS_CENTERED,
-                                       SDL_WINDOWPOS_CENTERED, 1024, 576, SDL_WINDOW_SHOWN);
+                                       SDL_WINDOWPOS_CENTERED, dsp::width * 4, dsp::height * 4, SDL_WINDOW_SHOWN);
             if (!window_)
                 throw sdl_error("SDL_CreateWindow");
             renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_ACCELERATED);
@@ -75,8 +75,15 @@ namespace backend
             const unsigned b = amber_ ? 0 : r;
             pixels[i] = 0xff000000u | (r << 16) | (g << 8) | b;
         }
-        if (SDL_UpdateTexture(texture_, nullptr, pixels.data(), dsp::width * sizeof(uint32_t)) != 0 ||
-            SDL_RenderClear(renderer_) != 0 || SDL_RenderCopy(renderer_, texture_, nullptr, nullptr) != 0)
+        if (SDL_UpdateTexture(texture_, nullptr, pixels.data(), dsp::width * sizeof(uint32_t)) != 0)
+            throw sdl_error("SDL rendering");
+        has_frame_ = true;
+        render();
+    }
+
+    void SimulatorBackend::render()
+    {
+        if (SDL_RenderClear(renderer_) != 0 || SDL_RenderCopy(renderer_, texture_, nullptr, nullptr) != 0)
             throw sdl_error("SDL rendering");
         SDL_RenderPresent(renderer_);
     }
@@ -137,6 +144,14 @@ namespace backend
                     running = false;
                 if (event.key.keysym.sym == SDLK_F1)
                     amber_ = !amber_;
+                if (event.key.keysym.sym == SDLK_F2)
+                {
+                    real_size_ = !real_size_;
+                    const int scale = real_size_ ? 1 : 4;
+                    SDL_SetWindowSize(window_, dsp::width * scale, dsp::height * scale);
+                    if (has_frame_)
+                        render();
+                }
             }
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)
             {

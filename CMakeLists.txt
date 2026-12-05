@@ -34,6 +34,13 @@ if(BUILD_TESTING)
     target_compile_options(display_config_tests PRIVATE -Wall -Wextra -O2)
     add_test(NAME display_config_tests COMMAND display_config_tests)
 
+    add_executable(simulator_backend_tests tests/simulator_backend_tests.cpp src/backend/simulator_backend.cpp)
+    target_link_libraries(simulator_backend_tests PRIVATE emulator_common SDL2::SDL2)
+    target_compile_options(simulator_backend_tests PRIVATE -Wall -Wextra -O2)
+    add_test(NAME simulator_backend_tests COMMAND simulator_backend_tests)
+    set_tests_properties(simulator_backend_tests PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+
     add_library(mock_libretro SHARED tests/mock_libretro.cpp)
     target_include_directories(mock_libretro PRIVATE src)
     target_compile_options(mock_libretro PRIVATE -Wall -Wextra -O2)

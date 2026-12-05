@@ -155,6 +155,8 @@ created if missing.
 
 The simulator opens a 1024×576 window displaying the 256×144 output at 4× scale.
 It starts with an amber LCD palette; F1 switches to raw monochrome.
+Press F2 to toggle the window between 4× and 1× (256×144); the desktop's
+display scaling may affect its physical size.
 
 ```sh
 ./build/flipperone-ps1-emulator --help

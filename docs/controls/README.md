@@ -42,7 +42,12 @@ or analog values depends on the core and game.
 | Key | Effect |
 | --- | --- |
 | F1 | Toggle amber / raw monochrome palette |
+| F2 | Toggle 1× (256×144) / 4× (1024×576) simulator window |
 | Escape | Clean exit; saves supported state and SRAM |
+
+The simulator starts at 4×. The 1× mode displays one output pixel per SDL window
+pixel; its physical size on the monitor depends on OS display scaling and does
+not reproduce the physical dimensions of the Flipper One display.
 
 Closing the window, Ctrl-C/SIGINT or SIGTERM also triggers a clean exit; see
 [saves and exit](../setup/README.md#saves-and-exit).
