@@ -153,8 +153,10 @@ character on the line**, with no trailing spaces. Relative paths are resolved
 from the terminal's current working directory. System and save directories are
 created if missing.
 
-The simulator opens a 1024×576 window displaying the 256×144 output at 4× scale.
-It starts with an amber LCD palette; F1 switches to raw monochrome.
+The simulator starts with a 1024×576 game image at 4× scale. Use the menu bar
+above it to switch between 4× and 1×, change the palette, edit display settings
+or exit. The bar adds 72 window pixels at 4×, or 18 at 1×. The desktop's display
+scaling may affect physical size. See the [controls guide](../controls/README.md).
 
 ```sh
 ./build/flipperone-ps1-emulator --help
@@ -186,11 +188,16 @@ brightness = 0.025
 sharpen = 0.35
 ```
 
-Edit the file and restart the emulator to apply changes. Blank lines, whitespace
+Edit the file and restart the emulator to apply manual file changes. Alternatively,
+open `DISPLAY` in the simulator menu, adjust the values and press `SAVE` to
+apply them during the current run and write them to this file. Saving through
+the dialog rewrites the file, including comments, with the current effective
+settings (including any CLI overrides). `CANCEL` discards dialog changes.
+Blank lines, whitespace
 and `#` comments (including inline comments) are supported. Omitted keys use
 defaults; duplicate or unknown keys and invalid numbers produce an error with
-the file path and line number. Existing files are never automatically rewritten,
-including on validation failure.
+the file path and line number. Loading a file does not rewrite it, including on
+validation failure.
 
 Use `--display-config "/path/to/display.conf"` to choose another location (it is
 also created if missing). This is useful for per-game profiles or a device user

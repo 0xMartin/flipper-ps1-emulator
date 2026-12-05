@@ -123,13 +123,23 @@ int main(int argc, char **argv)
         std::signal(SIGINT, stop_handler);
         std::signal(SIGTERM, stop_handler);
         std::unique_ptr<backend::Backend> backend;
+        backend::SimulatorBackend *simulator = nullptr;
 
         if (backend_name == "sim")
-            backend = std::make_unique<backend::SimulatorBackend>();
+        {
+            auto instance = std::make_unique<backend::SimulatorBackend>(settings);
+            simulator = instance.get();
+            backend = std::move(instance);
+        }
         else
             backend = std::make_unique<backend::FlipperHardwareBackend>();
 
         core::LibretroHost host(*backend, settings, deadzone, system_dir, save_dir, restore_saves);
+        if (simulator)
+            simulator->set_settings_handler([&](dsp::Settings updated) {
+                dsp::save_display_config(display_config, updated);
+                host.set_display_settings(updated);
+            });
         host.load(core, rom);
         host.run(stop_requested);
 

@@ -26,6 +26,7 @@ namespace dsp
     {
     public:
         explicit DisplayPipeline(Settings settings = {});
+        void set_settings(Settings settings);
         const Frame &process(const void *pixels, unsigned source_width, unsigned source_height,
                              std::size_t pitch, retro::PixelFormat format);
 

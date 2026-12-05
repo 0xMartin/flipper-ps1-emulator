@@ -34,7 +34,7 @@ This repository contains the source code for:
 
 ## Current status
 
-- The simulator displays the processed framebuffer at 1024×576 with
+- The simulator displays the processed framebuffer at 4× or 1× with
   nearest-neighbor scaling, stereo audio, keyboard and mouse/trackpad input.
 - The macOS build, pipeline/input tests, mock-core integration tests and SDL
   smoke test pass. PCSX-ReARMed with MediEvil has reached successful loading;

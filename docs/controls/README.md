@@ -41,8 +41,29 @@ or analog values depends on the core and game.
 
 | Key | Effect |
 | --- | --- |
-| F1 | Toggle amber / raw monochrome palette |
-| Escape | Clean exit; saves supported state and SRAM |
+| Escape | Close the settings dialog, or exit and save when it is closed |
+
+### Simulator menu
+
+Click the bar above the image:
+
+| Button | Effect |
+| --- | --- |
+| `4X SIZE` / `1X SIZE` | Toggle the game image between 4× and 1× |
+| `AMBER` / `MONO` | Toggle amber and raw monochrome palettes |
+| `DISPLAY` | Open display pipeline settings |
+| `EXIT` | Clean exit; saves supported state and SRAM |
+
+In `DISPLAY`, click `-` or `+` to adjust gamma, contrast, brightness and
+sharpening. `SAVE` applies the values to subsequent frames and saves them to the
+active display configuration file. `CANCEL` or Escape discards the edits.
+The game continues running while the dialog is open, but gameplay input is
+disabled until it closes. Menu clicks do not operate the virtual touchpad.
+
+The simulator starts at 4×. The game image is 256×144 in 1× mode; the menu
+adds 18 pixels above it, making the window content 256×162. At 4× the image is
+1024×576 and the window content is 1024×648. Physical size depends on OS display
+scaling and does not reproduce the physical dimensions of the Flipper display.
 
 Closing the window, Ctrl-C/SIGINT or SIGTERM also triggers a clean exit; see
 [saves and exit](../setup/README.md#saves-and-exit).

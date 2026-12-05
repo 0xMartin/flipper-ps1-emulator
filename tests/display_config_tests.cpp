@@ -101,6 +101,23 @@ int main()
         require(partial.gamma == defaults.gamma && partial.contrast == defaults.contrast &&
                 partial.sharpen == defaults.sharpen && partial.brightness == 0.1f, "missing keys use defaults");
 
+        const dsp::Settings saved{0.725f, 1.15f, -0.035f, 0.4f};
+        dsp::save_display_config(temp.path, saved);
+        const auto saved_again = dsp::load_or_create_display_config(temp.path);
+        require(saved_again.gamma == saved.gamma && saved_again.contrast == saved.contrast &&
+                saved_again.brightness == saved.brightness && saved_again.sharpen == saved.sharpen,
+                "saved settings must round-trip exactly");
+        rejected = false;
+        try { dsp::save_display_config(temp.path, {0, 1, 0, 0}); }
+        catch (const std::invalid_argument &) { rejected = true; }
+        require(rejected && dsp::load_or_create_display_config(temp.path).gamma == saved.gamma,
+                "invalid settings must not replace the config");
+        rejected = false;
+        try { dsp::save_display_config(temp.path / "child", saved); }
+        catch (const std::runtime_error &) { rejected = true; }
+        require(rejected && dsp::load_or_create_display_config(temp.path).gamma == saved.gamma,
+                "failed save must preserve the existing config");
+
         for (const std::string text : {"gamma=0\n", "contrast=-1\n", "sharpen=-1\n", "gamma=nan\n",
                 "brightness=inf\n", "gamma=1e9999\n", "gamma=0.8extra\n", "gamma=\n", "gamma 0.8\n",
                 "gamma=0.8\ngamma=0.9\n", "gama=0.8\n", "=0.8\n"})
