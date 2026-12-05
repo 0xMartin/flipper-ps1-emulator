@@ -115,6 +115,11 @@ namespace core
             throw std::runtime_error(error_);
     }
 
+    void LibretroHost::set_display_settings(dsp::Settings settings)
+    {
+        pipeline_.set_settings(settings);
+    }
+
     void LibretroHost::configure_audio(double sample_rate)
     {
         backend_.configure(sample_rate);

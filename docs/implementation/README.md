@@ -75,7 +75,9 @@ explicit `--display-config` override. The simple `key = number` format requires
 no additional library; numbers use the classic locale. Missing keys retain
 defaults. Unknown/duplicate keys, malformed values and I/O errors stop startup.
 Validation is shared with the pipeline constructor. CLI values take precedence
-without rewriting the file. See [image tuning](../setup/README.md#image-tuning)
+without rewriting the file. Simulator dialog saves replace the active file
+with the current effective settings and apply them to subsequent frames.
+See [image tuning](../setup/README.md#image-tuning)
 for paths and examples.
 
 `dsp::pack_6bit` packs pixels in display order, four pixels per three bytes,
@@ -142,9 +144,10 @@ active core call returns. Forced termination and crashes do not save.
 
 [SimulatorBackend](../../src/backend/simulator_backend.cpp) provides:
 
-- 1024×576 output with nearest-neighbor scaling.
-- F2 toggles the window between the default 4× and 1× (256×144) output.
-- An amber palette from `#120800` to `#FF8800`, switchable to monochrome with F1.
+- 1024×576 image at 4× or 256×144 at 1×, with nearest-neighbor scaling and
+  an additional 18 logical pixels for the menu bar.
+- Mouse-accessible menu for scale, amber/monochrome palette, display settings
+  and exit. Saving display settings applies them without restarting.
 - Queued stereo PCM playback.
 - Keyboard buttons and relative mouse/trackpad input.
 
@@ -181,7 +184,7 @@ Available tests:
 | `pipeline_tests` | Pixel-format conversion (incl. RGB1555 top bit and 565/1555 equivalence), luminance weights, pitch, block and fractional box scaling, maximum core geometry, gamma/contrast/brightness/sharpen behavior and clamping, determinism, exact Bayer dither pattern and tile distribution, 6-bit pack round trip, input mapping, 8-way sectors, deadzone rescaling, button independence and rejection of invalid settings, frames, touches and buttons |
 | `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, input port isolation, startup/runtime audio order, persistence, restoration, `--no-restore`, stop-flag shutdown, lifecycle misuse (run before load, double load, second host) and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
 | `simulator_smoke` | Complete executable with mock core and SDL dummy video/audio drivers |
-| `simulator_backend_tests` | F2 window and renderer dimensions at 1× and 4×, including ignored key-repeat events |
+| `simulator_backend_tests` | Menu scale changes, palette selection, settings save/cancel and live pipeline update, and exit |
 | `display_config_tests` | User config paths, default file creation/reload, partial profiles, comments, invalid settings and I/O failures |
 | `display_config_cli` | End-to-end creation, file loading, CLI priority without rewriting the profile, and invalid-config exit diagnostics |
 

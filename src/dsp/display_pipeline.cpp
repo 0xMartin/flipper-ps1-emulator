@@ -56,6 +56,12 @@ namespace dsp
         validate_settings(settings);
     }
 
+    void DisplayPipeline::set_settings(Settings settings)
+    {
+        validate_settings(settings);
+        settings_ = settings;
+    }
+
     const Frame &DisplayPipeline::process(const void *pixels, unsigned sw, unsigned sh,
                                           std::size_t pitch, retro::PixelFormat format)
     {

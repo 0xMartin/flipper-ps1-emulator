@@ -1,15 +1,60 @@
 #include "dsp/display_config.h"
 
 #include <cstdlib>
+#include <cerrno>
+#include <cstring>
 #include <fstream>
 #include <locale>
+#include <iomanip>
+#include <limits>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unistd.h>
+#include <vector>
 
 namespace dsp
 {
+    void save_display_config(const std::filesystem::path &path, const Settings &settings)
+    {
+        validate_settings(settings);
+        std::ostringstream output;
+        output.imbue(std::locale::classic());
+        output << std::setprecision(std::numeric_limits<float>::max_digits10)
+               << "# Display pipeline settings. CLI options override these values.\n"
+               << "gamma = " << settings.gamma << '\n'
+               << "contrast = " << settings.contrast << '\n'
+               << "brightness = " << settings.brightness << '\n'
+               << "sharpen = " << settings.sharpen << '\n';
+        if (!output)
+            throw std::runtime_error("cannot format display config: " + path.string());
+        std::string pattern = path.string() + ".tmp.XXXXXX";
+        std::vector<char> name(pattern.begin(), pattern.end());
+        name.push_back('\0');
+        int fd = mkstemp(name.data());
+        if (fd < 0)
+            throw std::runtime_error("cannot create temporary display config: " + std::string(std::strerror(errno)));
+        const auto text = output.str();
+        std::size_t written = 0;
+        int error = 0;
+        while (written < text.size())
+        {
+            const auto count = write(fd, text.data() + written, text.size() - written);
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) { error = count < 0 ? errno : EIO; break; }
+            written += static_cast<std::size_t>(count);
+        }
+        if (close(fd) != 0 && !error) error = errno;
+        if (error)
+        {
+            unlink(name.data());
+            throw std::runtime_error("cannot write display config: " + std::string(std::strerror(error)));
+        }
+        try { std::filesystem::rename(name.data(), path); }
+        catch (...) { unlink(name.data()); throw; }
+    }
+
     std::filesystem::path default_display_config_path()
     {
 #ifndef __APPLE__

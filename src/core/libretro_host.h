@@ -18,6 +18,7 @@ namespace core
         ~LibretroHost();
         void load(const std::filesystem::path &core_path, const std::filesystem::path &rom_path);
         void run(const volatile std::sig_atomic_t &stop);
+        void set_display_settings(dsp::Settings settings);
 
     private:
         static LibretroHost *active_;
