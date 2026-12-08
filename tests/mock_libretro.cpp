@@ -64,7 +64,8 @@ void retro_run() {
     sram[0] = static_cast<uint8_t>(sram[0] + 1);
     // A duplicate (null) frame must be ignored by the frontend.
     video(nullptr, 1, 1, 4);
-    const uint32_t pixel = 0xffffff;
+    // The opt-in interactive probe makes controller state visible end-to-end.
+    const uint32_t pixel = std::getenv("MOCK_INPUT_VIDEO") && !input ? 0 : 0xffffff;
     video(&pixel, 1, 1, 4);
     const int16_t samples[] = {static_cast<int16_t>(run_count),
                                static_cast<int16_t>(sram[0] + input + foreign)};

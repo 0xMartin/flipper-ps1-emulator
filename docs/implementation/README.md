@@ -5,7 +5,20 @@
 [Controls](../controls/README.md) ·
 [Examples](../examples/README.md)
 
-## FlipCTL Wayland app
+## Experimental Rust FlipCTL app
+
+The [Rust prototype](../../rust/flipctl-ui/) runs the libretro core on a
+worker thread and passes only the latest processed frame to its Slint window.
+The [display pipeline](../../rust/flipctl-ui/src/display.rs) follows the C++
+pipeline and is compared against it in tests. The
+[input mapper](../../rust/flipctl-ui/src/input.rs) preserves short presses
+until the core consumes a frame and clears held inputs on focus loss.
+
+The preview uses default display settings and does not play audio or implement
+frontend save persistence. It is not a replacement for the C++ application.
+See the [preview instructions](../../README.md#experimental-rust-ui).
+
+## FlipCTL Wayland app (C++)
 
 `FlipctlBackend` creates a 256×144 SDL window for FlipCTL's Wayland compositor,
 converts the 6-bit processed frame into 8-bit grayscale and receives the
@@ -22,8 +35,8 @@ See [FlipCTL setup](../setup/README.md#flipctl-app-linux-arm64) and
 
 ## Architecture
 
-The project is a CMake C++20 executable with a backend-independent emulation,
-image-processing and input layer.
+The existing application is a CMake C++20 executable with a
+backend-independent emulation, image-processing and input layer.
 
 ```text
 libretro core

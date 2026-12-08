@@ -28,12 +28,10 @@ gamma, contrast, brightness, sharpening and 6-bit ordered dithering.
 
 ### Experimental Rust UI
 
-The separate Rust prototype uses the official FlipCTL/Slint components. Its
-UI only demonstrates menu navigation and a full-screen test image; it cannot
-yet display games, play audio, use the touchpad or manage saves. It does not
-replace the C++ app. An experimental libretro host can load a core and run
-one diagnostic frame without the UI; mock callbacks and one PCSX-ReARMed
-frame have been tested.
+The separate Rust prototype uses official FlipCTL/Slint components and can
+display a running game in an experimental fullscreen preview. It does not
+yet play audio, restore or persist frontend saves, use the touchpad or offer
+game selection and display settings. It does not replace the C++ app.
 On Apple Silicon with Docker, first run `./build-flipctl-app.sh` to prepare
 the AppImage tools, then run:
 
@@ -42,11 +40,24 @@ the AppImage tools, then run:
 ```
 
 This runs the prototype tests and creates
-`build/ps1-ui-prototype-aarch64.fap.AppImage`. It was tested in an isolated
-Docker-based FlipCTL preview; it has not been tested on physical hardware.
-The browser preview applies an orange display tint; the test image itself
-contains grayscale pixels. Review the licenses of FlipCTL/Slint and their
-dependencies before distributing the prototype.
+`build/ps1-ui-prototype-aarch64.fap.AppImage`. To preview MediEvil in a
+separate Docker-based FlipCTL instance, provide the F1Emulator directory and
+the PS1 data directory containing `cores`, `system`, and `roms/MediEvil`:
+
+```sh
+./run-rust-ui-preview.sh /path/to/F1Emulator /path/to/PS1
+```
+
+Open `http://localhost:18899/`. This isolated preview has **no sound and no
+persistent saves**; its temporary saves disappear when the container stops.
+The original preview on port 8899 is unchanged. The controls follow the
+[FlipCTL mapping](docs/controls/README.md#flipctl), except Back exits without
+saving. Stop the isolated preview with `docker stop f1-rust-ps1-preview`.
+
+The browser preview applies an orange display tint; the app sends grayscale
+pixels. Physical hardware and extended gameplay are not yet tested. Review
+the licenses of FlipCTL/Slint and their dependencies before distributing the
+prototype.
 
 On Linux ARM64 the diagnostic can be run directly:
 

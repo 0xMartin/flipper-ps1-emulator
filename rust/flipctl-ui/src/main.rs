@@ -1,4 +1,8 @@
+mod display;
+mod game;
+mod input;
 mod libretro;
+mod preview;
 
 use flipctl_app::Key;
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
@@ -55,8 +59,16 @@ fn test_frame() -> Image {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if !args.is_empty() {
+        if args.len() == 5 && args[0] == "--preview-core" {
+            return preview::run(game::Paths {
+                core: args[1].clone().into(),
+                rom: args[2].clone().into(),
+                system: args[3].clone().into(),
+                saves: args[4].clone().into(),
+            });
+        }
         if args.len() != 5 || args[0] != "--probe-core" {
-            return Err("usage: --probe-core CORE ROM SYSTEM_DIR SAVE_DIR".into());
+            return Err("usage: --probe-core|--preview-core CORE ROM SYSTEM_DIR SAVE_DIR".into());
         }
         let mut core = libretro::Core::load(
             Path::new(&args[1]),

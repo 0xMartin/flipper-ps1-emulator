@@ -13,6 +13,8 @@ use std::sync::Mutex;
 
 const MAX_BUFFER: usize = 64 * 1024 * 1024;
 const MAX_AUDIO_SAMPLES: usize = 1024 * 1024 / 2;
+// Libretro callbacks have no user-data pointer, so one core owns this state
+// until its library has been unloaded. Callbacks may arrive on core threads.
 static IN_USE: AtomicBool = AtomicBool::new(false);
 static CALLBACKS: Mutex<Option<Callbacks>> = Mutex::new(None);
 
@@ -231,6 +233,7 @@ unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: 
             state.error = Some("invalid libretro video dimensions or pitch".into());
             return;
         }
+        // The core owns this buffer only for the duration of the callback.
         let pixels =
             unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len.unwrap()) }.to_vec();
         state.video = Some(Frame {
