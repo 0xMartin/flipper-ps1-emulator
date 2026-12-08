@@ -11,6 +11,9 @@ official Flipper OS image with `./scripts/import-os.sh` if the Docker image
 `flipper-os-local:latest` does not already exist. This downloads build 2515,
 checks its SHA-256, expands a 6 GiB image under `build/`, and uses a privileged
 helper container to read its filesystem. It does not boot the OS.
+Import can take several minutes; wait for `Imported flipper-os-local:latest`.
+If interrupted, rerun the import script: it verifies and reuses a complete
+disk image. If verification fails, move that image aside and rerun it.
 
 Place an ARM64 `pcsx_rearmed_libretro.so` in `build/cores/`, BIOS files in
 `system/` and games in `roms/`. The library searches recursively for CUE, CHD,
@@ -32,6 +35,22 @@ games with the same filename in different folders share saves.
 Back saves and returns to Games. Close the game before stopping the container
 with `docker stop flipper-ps1`; the launcher will not replace an existing
 container. Audio is played by the host, not streamed to the browser.
+
+### Deploy code changes
+
+The running container uses the AppImage copied into it at startup; editing
+source files does not update it. After changing code:
+
+1. Run `./scripts/build.sh` to test and rebuild the AppImage.
+2. In the running game, press **Back** and wait for the Games screen to save
+   progress. If saving fails, follow the on-screen retry instructions.
+3. Run `docker stop flipper-ps1`, then `./scripts/run-emulator.sh`.
+4. Reload http://localhost:18899/ and select the game.
+
+The rebuild does not touch the running container or its saves, and restarting
+keeps saves in `saves/flipper-ps1/`. If `FLIPPER_CONTAINER` or `FLIPPER_PORT`
+was customized, use that container name and port instead. There is no live
+reload; repeat these steps after each code change.
 
 ## Flipper OS
 
