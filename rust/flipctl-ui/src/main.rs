@@ -1,0 +1,102 @@
+use flipctl_app::Key;
+use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
+
+slint::include_modules!();
+
+#[derive(Default)]
+struct State {
+    selected: i32,
+    showing_frame: bool,
+}
+
+enum Action {
+    Update,
+    Close,
+    Ignore,
+}
+
+impl State {
+    fn key(&mut self, key: Key) -> Action {
+        if self.showing_frame {
+            return if key == Key::Back {
+                self.showing_frame = false;
+                Action::Update
+            } else {
+                Action::Ignore
+            };
+        }
+        match key {
+            Key::Up => self.selected = (self.selected + 1) % 2,
+            Key::Down => self.selected = (self.selected + 1) % 2,
+            Key::Ok | Key::Run if self.selected == 0 => self.showing_frame = true,
+            Key::Ok | Key::Run | Key::Escape => return Action::Close,
+            _ => return Action::Ignore,
+        }
+        Action::Update
+    }
+}
+
+fn test_frame() -> Image {
+    let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(256, 144);
+    for (i, pixel) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let level = (((i % 256) / 4) * 255 / 63) as u8;
+        *pixel = Rgb8Pixel {
+            r: level,
+            g: level,
+            b: level,
+        };
+    }
+    Image::from_rgb8(buffer)
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let window = AppWindow::new()?;
+    window.set_frame(test_frame());
+    let weak = window.as_weak();
+    let state = std::cell::RefCell::new(State::default());
+    window.on_keyed(move |text, down| {
+        let Some(window) = weak.upgrade() else { return };
+        let Some(key) = Key::from_slint(text.as_str()) else { return };
+        if !down {
+            return;
+        }
+        let mut state = state.borrow_mut();
+        match state.key(key) {
+            Action::Update => {
+                window.set_selected(state.selected);
+                window.set_showing_frame(state.showing_frame);
+            }
+            Action::Close => {
+                if let Err(error) = window.hide() {
+                    eprintln!("Cannot close prototype window: {error}");
+                }
+            }
+            Action::Ignore => {}
+        }
+    });
+    window.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_test_returns_to_menu() {
+        let mut state = State::default();
+        assert!(matches!(state.key(Key::Ok), Action::Update));
+        assert!(state.showing_frame);
+        assert!(matches!(state.key(Key::Back), Action::Update));
+        assert!(!state.showing_frame);
+    }
+
+    #[test]
+    fn quit_and_navigation_are_separate_from_frame_test() {
+        let mut state = State::default();
+        assert!(matches!(state.key(Key::Down), Action::Update));
+        assert_eq!(state.selected, 1);
+        assert!(matches!(state.key(Key::Ok), Action::Close));
+        assert!(matches!(state.key(Key::Up), Action::Update));
+        assert_eq!(state.selected, 0);
+    }
+}

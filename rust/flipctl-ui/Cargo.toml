@@ -1,0 +1,12 @@
+[package]
+name = "flipctl-ps1-ui-prototype"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint.git", rev = "f130714f473ed2c374ca03ef9218abce681dbc9e" }
+slint = { version = "=1.17.1", default-features = false, features = ["compat-1-2", "backend-winit-wayland", "renderer-software", "std"] }
+
+[build-dependencies]
+flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint.git", rev = "f130714f473ed2c374ca03ef9218abce681dbc9e", features = ["build"] }

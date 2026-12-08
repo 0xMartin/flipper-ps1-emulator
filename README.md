@@ -26,6 +26,25 @@ The shared C++20 libretro frontend handles input, audio, frame pacing and
 saves. Its display pipeline converts each frame to 256×144 grayscale with
 gamma, contrast, brightness, sharpening and 6-bit ordered dithering.
 
+### Experimental Rust UI
+
+The separate Rust prototype uses the official FlipCTL/Slint components. It
+only demonstrates menu navigation and a full-screen test image: it cannot
+run games, play audio or use the touchpad. It does not replace the C++ app.
+On Apple Silicon with Docker, first run `./build-flipctl-app.sh` to prepare
+the AppImage tools, then run:
+
+```sh
+./build-rust-ui-prototype.sh
+```
+
+This runs the prototype tests and creates
+`build/ps1-ui-prototype-aarch64.fap.AppImage`. It was tested in an isolated
+Docker-based FlipCTL preview; it has not been tested on physical hardware.
+The browser preview applies an orange display tint; the test image itself
+contains grayscale pixels. Review the licenses of FlipCTL/Slint and their
+dependencies before distributing the prototype.
+
 ## Documentation
 
 | Guide | Contents |

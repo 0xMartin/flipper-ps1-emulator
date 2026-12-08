@@ -1,0 +1,4 @@
+name = "PS1 UI prototype"
+wayland = "./AppRun"
+folder = "Games"
+back_leaves = false
