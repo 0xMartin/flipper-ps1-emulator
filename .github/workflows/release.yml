@@ -78,8 +78,7 @@ jobs:
 
           - The binary dynamically links SDL2; install it first
             (`libsdl2-2.0-0` on Debian/Ubuntu).
-          - The direct hardware backend is still a nonfunctional scaffold.
-            The SDL2 simulator and FlipCTL Wayland backends are available.
+          - The FlipCTL Wayland and SDL2 simulator backends are available.
           - No emulator cores, BIOS files or games are included. See the setup
             guide in `docs/setup/README.md`.
           EOF

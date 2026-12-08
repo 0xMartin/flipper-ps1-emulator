@@ -19,8 +19,7 @@ add_executable(flipperone-ps1-emulator
     src/core/libretro_host.cpp
     src/backend/simulator_backend.cpp
     src/backend/sdl_audio.cpp
-    src/backend/flipctl_backend.cpp
-    src/backend/flipper_hardware_backend.cpp)
+    src/backend/flipctl_backend.cpp)
 target_link_libraries(flipperone-ps1-emulator PRIVATE emulator_common SDL2::SDL2 ${CMAKE_DL_LIBS})
 target_compile_options(flipperone-ps1-emulator PRIVATE -Wall -Wextra -O2)
 
@@ -79,4 +78,7 @@ if(BUILD_TESTING)
         -DROM=${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.rom
         -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/config-cli-test
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/display_config_cli.cmake)
+    add_test(NAME backend_cli COMMAND ${CMAKE_COMMAND}
+        -DEMULATOR=$<TARGET_FILE:flipperone-ps1-emulator>
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/backend_cli.cmake)
 endif()

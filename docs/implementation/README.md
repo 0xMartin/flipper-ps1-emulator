@@ -36,9 +36,9 @@ libretro core
 | --- | --- |
 | [main.cpp](../../src/main.cpp) | CLI parsing, backend selection and signal handlers |
 | [core/](../../src/core/) | Dynamic loading, minimal libretro ABI, callbacks, pacing and persistence |
-| [dsp/](../../src/dsp/) | Display processing, persistent display configuration and packed 6-bit transport buffer |
+| [dsp/](../../src/dsp/) | Display processing and persistent display configuration |
 | [input/](../../src/input/) | Virtual PS1 buttons, touch deadzone and stick/D-pad conversion |
-| [backend/](../../src/backend/) | FlipCTL display/audio/input, SDL2 simulator and hardware scaffold |
+| [backend/](../../src/backend/) | FlipCTL display/audio/input and SDL2 simulator |
 | [tests/](../../tests/) | Pipeline/input tests, mock core and host integration tests |
 | [CMakeLists.txt](../../CMakeLists.txt) | Targets, SDL2 dependency, C++20 and test registration |
 
@@ -95,10 +95,6 @@ with the current effective settings and apply them to subsequent frames.
 See [image tuning](../setup/README.md#image-tuning)
 for paths and examples.
 
-`dsp::pack_6bit` packs pixels in display order, four pixels per three bytes,
-most-significant bits first. One frame occupies **27,648 bytes**. This is a
-frontend-defined format, **not a confirmed RP2350B or FlipCTL protocol**.
-
 ## Input mapping
 
 [InputMapper](../../src/input/input_mapper.h) represents D-pad directions,
@@ -150,26 +146,10 @@ through the libretro C interface.
 Signals request shutdown; clean-exit persistence can only happen after the
 active core call returns. Forced termination and crashes do not save.
 
-## Backends and future hardware
+## Backends
 
 [backend.h](../../src/backend/backend.h) defines `IDisplayBackend`,
 `IAudioBackend` and `IInputBackend`, combined by `Backend`.
-
-### Flipper One direct-hardware scaffold
-
-[FlipperHardwareBackend](../../src/backend/flipper_hardware_backend.cpp)
-is deliberately nonfunctional and reports an explicit error when selected.
-Its boundaries are intended for:
-
-- Linux evdev input through `/dev/input/event*`.
-- ALSA audio and any required NAU8822 codec configuration.
-- A raw framebuffer/SPI/USB or FlipCTL transport.
-- The `send_frame_to_rp2350b(const uint8_t* data, size_t len)` hook.
-
-Implement these only when the actual device interfaces, permissions and
-display format are known. No pinout or transport protocol is assumed. A
-hardware-only build without the SDL2 dependency requires a separate build
-configuration.
 
 ## Building and testing changes
 
@@ -200,7 +180,7 @@ Available tests:
 
 | Test | Coverage |
 | --- | --- |
-| `pipeline_tests` | Pixel-format conversion (incl. RGB1555 top bit and 565/1555 equivalence), luminance weights, pitch, block and fractional box scaling, maximum core geometry, gamma/contrast/brightness/sharpen behavior and clamping, determinism, exact Bayer dither pattern and tile distribution, 6-bit pack round trip, input mapping, 8-way sectors, deadzone rescaling, button independence and rejection of invalid settings, frames, touches and buttons |
+| `pipeline_tests` | Pixel-format conversion (incl. RGB1555 top bit and 565/1555 equivalence), luminance weights, pitch, block and fractional box scaling, maximum core geometry, gamma/contrast/brightness/sharpen behavior and clamping, determinism, exact Bayer dither pattern and tile distribution, input mapping, 8-way sectors, deadzone rescaling, button independence and rejection of invalid settings, frames, touches and buttons |
 | `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, input port isolation, startup/runtime audio order, persistence, restoration, `--no-restore`, stop-flag shutdown, lifecycle misuse (run before load, double load, second host) and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
 | `flipctl_backend_tests` | FlipCTL button chords, key release, focus loss and clean Back exit |
 | `flipctl_smoke` | Full FlipCTL backend with the mock core and SDL dummy video |
@@ -208,6 +188,7 @@ Available tests:
 | `simulator_backend_tests` | Menu scale changes, palette selection, settings save/cancel and live pipeline update, and exit |
 | `display_config_tests` | User config paths, default file creation/reload, partial profiles, comments, invalid settings and I/O failures |
 | `display_config_cli` | End-to-end creation, file loading, CLI priority without rewriting the profile, and invalid-config exit diagnostics |
+| `backend_cli` | Available backend help and rejection of the removed direct hardware backend |
 
 For host/audio changes in the desktop build above, a targeted run is:
 
@@ -237,7 +218,6 @@ GitHub Actions workflows live in [.github/workflows/](../../.github/workflows/):
   `v<version>` GitHub release with the artifact. The binary dynamically links
   SDL2 and includes the FlipCTL and simulator backends. The release workflow
   does not create the FlipCTL AppImage; use `build-flipctl-app.sh` for that.
-  Direct hardware access remains a scaffold.
 
 Pull requests use the shared
 [pull request template](../../.github/pull_request_template.md).

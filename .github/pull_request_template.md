@@ -23,7 +23,7 @@
 - [ ] Display pipeline / DSP (`src/dsp/`)
 - [ ] Input mapping (`src/input/`)
 - [ ] SDL2 simulator backend (`src/backend/`)
-- [ ] Flipper hardware backend scaffold (`src/backend/`)
+- [ ] FlipCTL Wayland backend (`src/backend/`)
 - [ ] Documentation (`docs/`, `README.md`)
 - [ ] Build / CI (`CMakeLists.txt`, `.github/`)
 

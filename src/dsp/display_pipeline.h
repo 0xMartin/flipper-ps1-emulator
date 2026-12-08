@@ -4,7 +4,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 namespace dsp
 {
@@ -35,6 +34,4 @@ namespace dsp
         Frame frame_{};
     };
 
-    // Four pixels are stored in three bytes, most significant bits first.
-    std::vector<uint8_t> pack_6bit(const Frame &frame);
 } // namespace dsp

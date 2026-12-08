@@ -17,8 +17,7 @@ and [controls](../controls/README.md#flipctl).
 ## Physical Flipper One tests
 
 No physical hardware test images are available yet. This section is reserved
-for real display photographs and test results. The direct hardware backend is
-currently a nonfunctional scaffold.
+for real display photographs and test results.
 
 <details>
 <summary>Desktop SDL2 simulator screenshots</summary>

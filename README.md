@@ -39,9 +39,6 @@ gamma, contrast, brightness, sharpening and 6-bit ordered dithering.
 
 - FlipCTL preview and app build have been tested on Apple Silicon with Docker.
   Physical-device behavior and extended gameplay still need validation.
-- The Flipper hardware backend is a **nonfunctional scaffold** awaiting the
-  actual input, audio and display APIs. Selecting `--backend flipper` reports
-  an error rather than pretending to communicate with hardware.
 - Emulator cores, PS1 BIOS files and games are **not included**. Use legally
   obtained game images and BIOS dumps from your own hardware.
 

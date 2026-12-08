@@ -1,4 +1,3 @@
-#include "backend/flipper_hardware_backend.h"
 #include "backend/flipctl_backend.h"
 #include "backend/simulator_backend.h"
 #include "core/libretro_host.h"
@@ -20,7 +19,7 @@ namespace
 
     void usage(std::ostream &out)
     {
-        out << "Usage: flipperone-ps1-emulator --core PATH --rom PATH --backend sim|flipper|flipctl\n"
+        out << "Usage: flipperone-ps1-emulator --core PATH --rom PATH --backend flipctl|sim\n"
                "       [--system-dir PATH] [--save-dir PATH] [--gamma N] [--contrast N]\n"
                "       [--brightness N] [--sharpen N] [--deadzone N] [--no-restore]\n"
                "       [--display-config PATH] [--no-audio]\n"
@@ -110,7 +109,7 @@ int main(int argc, char **argv)
                 throw std::invalid_argument("unknown option: " + arg);
         }
 
-        if (core.empty() || rom.empty() || (backend_name != "sim" && backend_name != "flipper" && backend_name != "flipctl"))
+        if (core.empty() || rom.empty() || (backend_name != "sim" && backend_name != "flipctl"))
         {
             usage(std::cerr);
             throw std::invalid_argument("core, ROM and a valid backend are required");
@@ -141,10 +140,8 @@ int main(int argc, char **argv)
             simulator = instance.get();
             backend = std::move(instance);
         }
-        else if (backend_name == "flipctl")
-            backend = std::make_unique<backend::FlipctlBackend>(audio_enabled);
         else
-            backend = std::make_unique<backend::FlipperHardwareBackend>();
+            backend = std::make_unique<backend::FlipctlBackend>(audio_enabled);
 
         core::LibretroHost host(*backend, settings, deadzone, system_dir, save_dir, restore_saves);
         if (simulator)

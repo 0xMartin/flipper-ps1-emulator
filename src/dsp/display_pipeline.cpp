@@ -120,21 +120,4 @@ namespace dsp
         return frame_;
     }
 
-    std::vector<uint8_t> pack_6bit(const Frame &frame)
-    {
-        std::vector<uint8_t> packed;
-        packed.reserve(frame.size() * 3 / 4);
-        for (std::size_t i = 0; i < frame.size(); i += 4)
-        {
-            if (frame[i] > 63 || frame[i + 1] > 63 || frame[i + 2] > 63 || frame[i + 3] > 63)
-                throw std::invalid_argument("pixel exceeds 6 bits");
-            const uint32_t word = (static_cast<uint32_t>(frame[i]) << 18) |
-                                  (static_cast<uint32_t>(frame[i + 1]) << 12) |
-                                  (static_cast<uint32_t>(frame[i + 2]) << 6) | frame[i + 3];
-            packed.push_back(static_cast<uint8_t>(word >> 16));
-            packed.push_back(static_cast<uint8_t>(word >> 8));
-            packed.push_back(static_cast<uint8_t>(word));
-        }
-        return packed;
-    }
 } // namespace dsp

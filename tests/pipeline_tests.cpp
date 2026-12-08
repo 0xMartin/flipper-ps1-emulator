@@ -42,11 +42,6 @@ int main() {
         double mean = 0;
         for (auto p : frame) { require(p == 31 || p == 32, "box filtering and dithering"); mean += p; }
         require(std::abs(mean / frame.size() - 31.5) < 0.01, "dither mean");
-        dsp::Frame packed_frame{};
-        packed_frame[0] = 63; packed_frame[1] = 1; packed_frame[2] = 2; packed_frame[3] = 3;
-        const auto packed = dsp::pack_6bit(packed_frame);
-        require(packed.size() == 27648 && packed[0] == 0xfc && packed[1] == 0x10 && packed[2] == 0x83, "6-bit packing");
-
         // Settings and frame validation must reject invalid input instead of
         // producing silently wrong frames.
         require(throws([] { dsp::DisplayPipeline p({0.0f, 1.0f, 0.0f, 0.0f}); }), "zero gamma rejected");
@@ -58,24 +53,6 @@ int main() {
         require(throws([&] { pipeline.process(&px, 0, 1, 4, retro::xrgb8888); }), "zero width rejected");
         require(throws([&] { pipeline.process(&px, 2, 1, 4, retro::xrgb8888); }), "short pitch rejected");
         require(throws([&] { pipeline.process(&px, 1, 1, 4, static_cast<retro::PixelFormat>(7)); }), "bad format rejected");
-        dsp::Frame overflow{};
-        overflow[0] = 64;
-        require(throws([&] { dsp::pack_6bit(overflow); }), "pack rejects out-of-range pixel");
-
-        // Bit-exact pack round trip across all 64 levels.
-        dsp::Frame pattern{};
-        for (std::size_t i = 0; i < pattern.size(); ++i) pattern[i] = static_cast<uint8_t>(i % 64);
-        const auto bytes = dsp::pack_6bit(pattern);
-        require(bytes.size() == pattern.size() * 3 / 4, "packed size");
-        for (std::size_t i = 0; i < pattern.size(); i += 4) {
-            const std::size_t o = i / 4 * 3;
-            const uint32_t word = (static_cast<uint32_t>(bytes[o]) << 16) |
-                                  (static_cast<uint32_t>(bytes[o + 1]) << 8) | bytes[o + 2];
-            require(((word >> 18) & 63) == pattern[i] && ((word >> 12) & 63) == pattern[i + 1] &&
-                    ((word >> 6) & 63) == pattern[i + 2] && (word & 63) == pattern[i + 3],
-                    "pack round trip");
-        }
-
         // Luminance weights must order green > red > blue at Rec. 709 levels.
         const uint32_t pure_green = 0x00ff00, pure_blue = 0x0000ff;
         const auto green_frame = pipeline.process(&pure_green, 1, 1, 4, retro::xrgb8888);

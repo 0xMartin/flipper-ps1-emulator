@@ -173,7 +173,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 The executable is `build/flipperone-ps1-emulator`. SDL2 is required at configure
-time, including for the current hardware scaffold.
+time.
 
 ## 5. Run the simulator
 
@@ -324,8 +324,8 @@ clean-exit saves.
 - **Shutdown stalls:** the host cannot complete a clean exit while a core call
   does not return. A real-core headless check encountered this; full gameplay
   and shutdown compatibility still require validation.
-- **`--backend flipper` fails:** expected; the direct hardware scaffold is
-  separate from `--backend flipctl`.
+- **`--backend flipper` fails:** the direct hardware backend has been removed;
+  use `--backend flipctl` for FlipCTL or `--backend sim` for the desktop simulator.
 - **FlipCTL app exits immediately:** inspect FlipCTL's log, verify the ARM64
   core and all paths, and check whether an audio device is available. If no
   audio output is available, use `~/PS1/no-audio` as described above.
