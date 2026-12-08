@@ -1,5 +1,8 @@
+mod libretro;
+
 use flipctl_app::Key;
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
+use std::path::Path;
 
 slint::include_modules!();
 
@@ -49,14 +52,48 @@ fn test_frame() -> Image {
     Image::from_rgb8(buffer)
 }
 
-fn main() -> Result<(), slint::PlatformError> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if !args.is_empty() {
+        if args.len() != 5 || args[0] != "--probe-core" {
+            return Err("usage: --probe-core CORE ROM SYSTEM_DIR SAVE_DIR".into());
+        }
+        let mut core = libretro::Core::load(
+            Path::new(&args[1]),
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+            Path::new(&args[4]),
+        )
+        .map_err(std::io::Error::other)?;
+        let result = core.run_frame(0).map_err(std::io::Error::other)?;
+        println!("Core: {} fps, {} Hz", core.fps, core.sample_rate);
+        match result.video {
+            Some(frame) => println!(
+                "Frame: {}x{}, pitch {}, format {}, {} bytes",
+                frame.width,
+                frame.height,
+                frame.pitch,
+                frame.format,
+                frame.pixels.len()
+            ),
+            None => println!("Frame: not produced"),
+        }
+        println!(
+            "Audio: {} samples; shutdown: {}",
+            result.audio.len(),
+            result.shutdown
+        );
+        return Ok(());
+    }
     let window = AppWindow::new()?;
     window.set_frame(test_frame());
     let weak = window.as_weak();
     let state = std::cell::RefCell::new(State::default());
     window.on_keyed(move |text, down| {
         let Some(window) = weak.upgrade() else { return };
-        let Some(key) = Key::from_slint(text.as_str()) else { return };
+        let Some(key) = Key::from_slint(text.as_str()) else {
+            return;
+        };
         if !down {
             return;
         }
@@ -74,7 +111,7 @@ fn main() -> Result<(), slint::PlatformError> {
             Action::Ignore => {}
         }
     });
-    window.run()
+    Ok(window.run()?)
 }
 
 #[cfg(test)]

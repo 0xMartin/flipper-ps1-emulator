@@ -28,9 +28,12 @@ gamma, contrast, brightness, sharpening and 6-bit ordered dithering.
 
 ### Experimental Rust UI
 
-The separate Rust prototype uses the official FlipCTL/Slint components. It
-only demonstrates menu navigation and a full-screen test image: it cannot
-run games, play audio or use the touchpad. It does not replace the C++ app.
+The separate Rust prototype uses the official FlipCTL/Slint components. Its
+UI only demonstrates menu navigation and a full-screen test image; it cannot
+yet display games, play audio, use the touchpad or manage saves. It does not
+replace the C++ app. An experimental libretro host can load a core and run
+one diagnostic frame without the UI; mock callbacks and one PCSX-ReARMed
+frame have been tested.
 On Apple Silicon with Docker, first run `./build-flipctl-app.sh` to prepare
 the AppImage tools, then run:
 
@@ -44,6 +47,16 @@ Docker-based FlipCTL preview; it has not been tested on physical hardware.
 The browser preview applies an orange display tint; the test image itself
 contains grayscale pixels. Review the licenses of FlipCTL/Slint and their
 dependencies before distributing the prototype.
+
+On Linux ARM64 the diagnostic can be run directly:
+
+```sh
+build/rust-ui/release/flipctl-ps1-ui-prototype --probe-core CORE ROM SYSTEM_DIR SAVE_DIR
+```
+
+The directories must already exist. Use a disposable save directory: the
+diagnostic does not restore or persist frontend saves, but the core itself may
+write files. It is not a playable emulator.
 
 ## Documentation
 
