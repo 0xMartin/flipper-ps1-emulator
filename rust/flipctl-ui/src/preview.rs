@@ -6,8 +6,8 @@ use crate::library::{scan_games, GameEntry};
 use crate::{GameWindow, ListItem};
 use flipctl_app::Key;
 use slint::{
-    CloseRequestResponse, ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer,
-    Timer, TimerMode, VecModel,
+    CloseRequestResponse, ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer,
+    TimerMode, VecModel,
 };
 use std::cell::RefCell;
 use std::path::PathBuf;
