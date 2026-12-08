@@ -56,26 +56,46 @@ static mut RUN_COUNT: u32 = 0;
 static mut SRAM: [u8; 4] = [0; 4];
 
 #[no_mangle]
-pub extern "C" fn retro_api_version() -> u32 { 1 }
+pub extern "C" fn retro_api_version() -> u32 {
+    1
+}
 #[no_mangle]
-pub unsafe extern "C" fn retro_set_environment(cb: Environment) { ENV = Some(cb); }
+pub unsafe extern "C" fn retro_set_environment(cb: Environment) {
+    ENV = Some(cb);
+}
 #[no_mangle]
-pub unsafe extern "C" fn retro_set_video_refresh(cb: Video) { VIDEO = Some(cb); }
+pub unsafe extern "C" fn retro_set_video_refresh(cb: Video) {
+    VIDEO = Some(cb);
+}
 #[no_mangle]
-pub unsafe extern "C" fn retro_set_audio_sample(cb: Audio) { AUDIO = Some(cb); }
+pub unsafe extern "C" fn retro_set_audio_sample(cb: Audio) {
+    AUDIO = Some(cb);
+}
 #[no_mangle]
-pub unsafe extern "C" fn retro_set_audio_sample_batch(cb: AudioBatch) { BATCH = Some(cb); }
+pub unsafe extern "C" fn retro_set_audio_sample_batch(cb: AudioBatch) {
+    BATCH = Some(cb);
+}
 #[no_mangle]
-pub unsafe extern "C" fn retro_set_input_poll(cb: InputPoll) { POLL = Some(cb); }
+pub unsafe extern "C" fn retro_set_input_poll(cb: InputPoll) {
+    POLL = Some(cb);
+}
 #[no_mangle]
-pub unsafe extern "C" fn retro_set_input_state(cb: InputState) { INPUT = Some(cb); }
+pub unsafe extern "C" fn retro_set_input_state(cb: InputState) {
+    INPUT = Some(cb);
+}
 #[no_mangle]
 pub unsafe extern "C" fn retro_init() {
     RUN_COUNT = 0;
     SRAM = [0; 4];
     let vars = [
-        Variable { key: c"test_option".as_ptr(), value: c"Test; enabled|disabled".as_ptr() },
-        Variable { key: ptr::null(), value: ptr::null() },
+        Variable {
+            key: c"test_option".as_ptr(),
+            value: c"Test; enabled|disabled".as_ptr(),
+        },
+        Variable {
+            key: ptr::null(),
+            value: ptr::null(),
+        },
     ];
     ENV.unwrap()(16, vars.as_ptr().cast_mut().cast());
     AUDIO.unwrap()(10, 20);
@@ -84,17 +104,38 @@ pub unsafe extern "C" fn retro_init() {
 pub extern "C" fn retro_deinit() {}
 #[no_mangle]
 pub unsafe extern "C" fn retro_get_system_info(info: *mut SystemInfo) {
-    *info = SystemInfo { name: c"Mock".as_ptr(), version: c"1".as_ptr(), extensions: c"bin".as_ptr(), need_fullpath: false, block_extract: false };
+    *info = SystemInfo {
+        name: c"Mock".as_ptr(),
+        version: c"1".as_ptr(),
+        extensions: c"bin".as_ptr(),
+        need_fullpath: false,
+        block_extract: false,
+    };
 }
 #[no_mangle]
 pub unsafe extern "C" fn retro_get_system_av_info(info: *mut AvInfo) {
-    *info = AvInfo { geometry: Geometry { base_width: 1, base_height: 1, max_width: 1, max_height: 1, aspect_ratio: 1.0 }, timing: Timing { fps: 60.0, sample_rate: 44100.0 } };
+    *info = AvInfo {
+        geometry: Geometry {
+            base_width: 1,
+            base_height: 1,
+            max_width: 1,
+            max_height: 1,
+            aspect_ratio: 1.0,
+        },
+        timing: Timing {
+            fps: 60.0,
+            sample_rate: 44100.0,
+        },
+    };
 }
 #[no_mangle]
 pub unsafe extern "C" fn retro_load_game(game: *const GameInfo) -> bool {
     let env = ENV.unwrap();
     let mut format: u32 = 1;
-    let mut var = Variable { key: c"test_option".as_ptr(), value: ptr::null() };
+    let mut var = Variable {
+        key: c"test_option".as_ptr(),
+        value: ptr::null(),
+    };
     let mut can_dupe = false;
     let mut system: *const c_char = ptr::null();
     let mut saves: *const c_char = ptr::null();
@@ -105,13 +146,19 @@ pub unsafe extern "C" fn retro_load_game(game: *const GameInfo) -> bool {
         && (*game).size >= 3
         && !(*game).data.is_null()
         && std::slice::from_raw_parts((*game).data.cast::<u8>(), 3) == b"rom"
-        && env(3, (&mut can_dupe as *mut bool).cast()) && can_dupe
-        && env(9, (&mut system as *mut *const c_char).cast()) && !system.is_null() && *system != 0
-        && env(31, (&mut saves as *mut *const c_char).cast()) && !saves.is_null() && *saves != 0
+        && env(3, (&mut can_dupe as *mut bool).cast())
+        && can_dupe
+        && env(9, (&mut system as *mut *const c_char).cast())
+        && !system.is_null()
+        && *system != 0
+        && env(31, (&mut saves as *mut *const c_char).cast())
+        && !saves.is_null()
+        && *saves != 0
         && !env(999999, ptr::null_mut())
         && env(10, (&mut format as *mut u32).cast())
         && env(15, (&mut var as *mut Variable).cast())
-        && !var.value.is_null() && CStr::from_ptr(var.value).to_bytes() == b"enabled"
+        && !var.value.is_null()
+        && CStr::from_ptr(var.value).to_bytes() == b"enabled"
 }
 #[no_mangle]
 pub extern "C" fn retro_unload_game() {}
@@ -123,7 +170,11 @@ pub unsafe extern "C" fn retro_run() {
     RUN_COUNT += 1;
     SRAM[0] += 1;
     VIDEO.unwrap()(ptr::null(), 1, 1, 4);
-    let pixel: u32 = if std::env::var_os("MOCK_INPUT_VIDEO").is_some() && input == 0 { 0 } else { 0xffffff };
+    let pixel: u32 = if std::env::var_os("MOCK_INPUT_VIDEO").is_some() && input == 0 {
+        0
+    } else {
+        0xffffff
+    };
     VIDEO.unwrap()((&pixel as *const u32).cast(), 1, 1, 4);
     let samples = [RUN_COUNT as i16, SRAM[0] as i16 + input + foreign];
     BATCH.unwrap()(samples.as_ptr(), 1);
@@ -132,22 +183,38 @@ pub unsafe extern "C" fn retro_run() {
     }
 }
 #[no_mangle]
-pub extern "C" fn retro_serialize_size() -> usize { 4 }
+pub extern "C" fn retro_serialize_size() -> usize {
+    4
+}
 #[no_mangle]
 pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool {
-    if size != 4 { return false; }
+    if size != 4 {
+        return false;
+    }
     ptr::copy_nonoverlapping(ptr::addr_of!(RUN_COUNT).cast::<u8>(), data.cast(), 4);
     true
 }
 #[no_mangle]
 pub unsafe extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> bool {
-    if size != 4 { return false; }
+    if size != 4 {
+        return false;
+    }
     ptr::copy_nonoverlapping(data.cast::<u8>(), ptr::addr_of_mut!(RUN_COUNT).cast(), 4);
     true
 }
 #[no_mangle]
 pub extern "C" fn retro_get_memory_data(id: u32) -> *mut c_void {
-    if id == 0 { ptr::addr_of_mut!(SRAM).cast() } else { ptr::null_mut() }
+    if id == 0 {
+        ptr::addr_of_mut!(SRAM).cast()
+    } else {
+        ptr::null_mut()
+    }
 }
 #[no_mangle]
-pub extern "C" fn retro_get_memory_size(id: u32) -> usize { if id == 0 { 4 } else { 0 } }
+pub extern "C" fn retro_get_memory_size(id: u32) -> usize {
+    if id == 0 {
+        4
+    } else {
+        0
+    }
+}

@@ -278,7 +278,11 @@ mod tests {
                 .unwrap();
             let expected = &reference[index * WIDTH * HEIGHT..(index + 1) * WIDTH * HEIGHT];
             // Floating-point rounding can move a few pixels across a dither threshold.
-            let differences: Vec<_> = actual.iter().zip(expected).filter(|(a, b)| a != b).collect();
+            let differences: Vec<_> = actual
+                .iter()
+                .zip(expected)
+                .filter(|(a, b)| a != b)
+                .collect();
             assert!(
                 differences.len() <= actual.len() / 4096
                     && differences.iter().all(|(a, b)| a.abs_diff(**b) == 1),

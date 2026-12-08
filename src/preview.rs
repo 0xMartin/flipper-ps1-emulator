@@ -337,4 +337,3 @@ fn image(levels: &[u8]) -> Image {
     }
     Image::from_rgb8(buffer)
 }
-
