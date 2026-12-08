@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=PlayStation 1
-Exec=flipperone-ps1-emulator
+Name=Flipper PS1
+Exec=flipper-ps1
 Icon=ps1
 Categories=Game;

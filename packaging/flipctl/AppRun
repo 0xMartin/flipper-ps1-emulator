@@ -1,26 +1,10 @@
 #!/bin/sh
 set -eu
-
 appdir=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
 base=${PS1_DATA_DIR:-"$HOME/PS1"}
-rom=${1:-${PS1_ROM:-"$base/roms/MediEvil/MediEvil.cue"}}
 core=${PS1_CORE:-"$base/cores/pcsx_rearmed_libretro.so"}
+roms=${PS1_ROMS_DIR:-"$base/roms"}
 system=${PS1_SYSTEM_DIR:-"$base/system"}
 saves=${PS1_SAVE_DIR:-"$base/saves"}
-
-for path in "$rom" "$core"; do
-    if [ ! -f "$path" ]; then
-        echo "PS1: missing file: $path" >&2
-        exit 1
-    fi
-done
-if [ ! -d "$system" ]; then
-    echo "PS1: missing BIOS directory: $system" >&2
-    exit 1
-fi
-
-set -- --core "$core" --rom "$rom" --backend flipctl --system-dir "$system" --save-dir "$saves"
-if [ -f "$base/no-audio" ]; then
-    set -- "$@" --no-audio
-fi
-exec "$appdir/flipperone-ps1-emulator" "$@"
+mkdir -p "$saves"
+exec "$appdir/flipper-ps1" --games "$core" "$roms" "$system" "$saves"

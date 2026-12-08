@@ -1,4 +1,4 @@
-//! FlipCTL button mapping for the experimental digital controller.
+//! FlipCTL button mapping for the digital controller.
 
 use flipctl_app::Key;
 

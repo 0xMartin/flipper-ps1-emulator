@@ -26,7 +26,6 @@ pub struct Paths {
     pub roms: PathBuf,
     pub system: PathBuf,
     pub saves: PathBuf,
-    pub initial_rom: Option<PathBuf>,
 }
 
 struct State {
@@ -40,13 +39,7 @@ struct State {
 
 pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     let games = scan_games(&paths.roms).map_err(std::io::Error::other)?;
-    let selected = match paths.initial_rom.as_ref() {
-        Some(rom) => games
-            .iter()
-            .position(|game| &game.path == rom)
-            .ok_or_else(|| format!("ROM is not in the library: {}", rom.display()))?,
-        None => 0,
-    };
+    let selected = 0;
     let window = GameWindow::new()?;
     let rows = if games.is_empty() {
         vec![ListItem {
@@ -345,16 +338,3 @@ fn image(levels: &[u8]) -> Image {
     Image::from_rgb8(buffer)
 }
 
-pub fn run_single(paths: GamePaths) -> Result<(), Box<dyn std::error::Error>> {
-    run(Paths {
-        core: paths.core,
-        roms: paths
-            .rom
-            .parent()
-            .ok_or("ROM path has no parent directory")?
-            .to_path_buf(),
-        system: paths.system,
-        saves: paths.saves,
-        initial_rom: Some(paths.rom),
-    })
-}

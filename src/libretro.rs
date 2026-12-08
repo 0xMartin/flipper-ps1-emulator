@@ -1,4 +1,4 @@
-//! Experimental, single-instance libretro host. Cores are trusted native code.
+//! Single-instance libretro host. Cores are trusted native code.
 
 use crate::save::{self, SavePaths};
 use libloading::Library;
@@ -625,7 +625,7 @@ mod tests {
 
     #[test]
     fn mock_core_lifecycle_and_callbacks() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let base = root.join("build/rust-libretro-tests");
         fs::create_dir_all(&base).unwrap();
         let unique = SystemTime::now()
@@ -636,23 +636,21 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let fixture = Fixture(dir);
         let core = fixture.0.join("mock.so");
-        let result = Command::new("c++")
-            .arg("-shared")
-            .arg("-fPIC")
-            .arg("-std=c++20")
-            .arg("-I")
-            .arg(root.join("src"))
-            .arg(root.join("tests/mock_libretro.cpp"))
+        let result = Command::new("rustc")
+            .arg("--edition=2021")
+            .arg("--crate-type=cdylib")
+            .arg(root.join("src/test_support/mock_core.rs"))
             .arg("-o")
             .arg(&core)
             .output()
-            .expect("cannot start C++ compiler for mock core");
+            .expect("cannot start Rust compiler for mock core");
         assert!(
             result.status.success(),
             "mock core compilation failed: {}",
             String::from_utf8_lossy(&result.stderr)
         );
-        let rom = root.join("tests/mock.rom");
+        let rom = fixture.0.join("mock.rom");
+        fs::write(&rom, b"rom").unwrap();
 
         assert!(Core::load(&fixture.0.join("missing.so"), &rom, &fixture.0, &fixture.0).is_err());
         assert!(Core::load(&core, &fixture.0, &fixture.0, &fixture.0).is_err());

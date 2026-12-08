@@ -89,7 +89,7 @@ impl Pipeline {
             }
         }
 
-        // Match the C++ unsharp mask and ordered 6-bit quantization.
+        // Apply the unsharp mask before ordered 6-bit quantization.
         let mut output = vec![0; WIDTH * HEIGHT];
         for y in 0..HEIGHT {
             for x in 0..WIDTH {
@@ -238,57 +238,9 @@ mod tests {
         assert!(pipeline.process(&invalid).is_err());
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
-    fn matches_cpp_pipeline_for_padded_color_frames() {
-        use std::{
-            fs,
-            path::Path,
-            process::Command,
-            time::{SystemTime, UNIX_EPOCH},
-        };
-
-        struct Fixture(std::path::PathBuf);
-        impl Drop for Fixture {
-            fn drop(&mut self) {
-                if let Err(error) = fs::remove_dir_all(&self.0) {
-                    eprintln!("cannot remove test fixture {}: {error}", self.0.display());
-                }
-            }
-        }
-
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let base = root.join("build/rust-libretro-tests");
-        fs::create_dir_all(&base).unwrap();
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = base.join(format!("pipeline-{}-{unique}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        let fixture = Fixture(dir);
-        let reference = fixture.0.join("reference");
-        let build = Command::new("c++")
-            .arg("-std=c++20")
-            .arg("-O2")
-            .arg("-I")
-            .arg(root.join("src"))
-            .arg(root.join("tests/rust_pipeline_reference.cpp"))
-            .arg(root.join("src/dsp/display_pipeline.cpp"))
-            .arg("-o")
-            .arg(&reference)
-            .output()
-            .expect("cannot start C++ compiler");
-        assert!(
-            build.status.success(),
-            "reference build failed: {}",
-            String::from_utf8_lossy(&build.stderr)
-        );
-        let expected = Command::new(reference)
-            .output()
-            .expect("cannot run reference pipeline");
-        assert!(expected.status.success());
-        assert_eq!(expected.stdout.len(), WIDTH * HEIGHT * 3);
+    fn preserves_reference_frames_for_padded_color_frames() {
+        let reference = include_bytes!("test_support/display-reference.bin");
         let pipeline = Pipeline::new(Settings::default()).unwrap();
 
         for (index, format) in [0, 1, 2].into_iter().enumerate() {
@@ -323,20 +275,14 @@ mod tests {
                     format,
                 })
                 .unwrap();
-            let expected = &expected.stdout[index * WIDTH * HEIGHT..(index + 1) * WIDTH * HEIGHT];
-            // Compiler floating-point rounding can move a value across a dither threshold.
-            let differences: Vec<_> = actual
-                .iter()
-                .zip(expected)
-                .enumerate()
-                .filter(|(_, (a, b))| a != b)
-                .collect();
+            let expected = &reference[index * WIDTH * HEIGHT..(index + 1) * WIDTH * HEIGHT];
+            // Floating-point rounding can move a few pixels across a dither threshold.
+            let differences: Vec<_> = actual.iter().zip(expected).filter(|(a, b)| a != b).collect();
             assert!(
                 differences.len() <= actual.len() / 4096
-                    && differences.iter().all(|(_, (a, b))| a.abs_diff(**b) == 1),
-                "format {format}: {} differences, first: {:?}",
-                differences.len(),
-                differences.first()
+                    && differences.iter().all(|(a, b)| a.abs_diff(**b) == 1),
+                "format {format}: {} differing pixels",
+                differences.len()
             );
         }
     }
