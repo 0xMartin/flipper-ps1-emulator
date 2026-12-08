@@ -1,8 +1,10 @@
+mod audio;
 mod display;
 mod game;
 mod input;
 mod libretro;
 mod preview;
+mod save;
 
 use flipctl_app::Key;
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};

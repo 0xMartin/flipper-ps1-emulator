@@ -29,9 +29,9 @@ gamma, contrast, brightness, sharpening and 6-bit ordered dithering.
 ### Experimental Rust UI
 
 The separate Rust prototype uses official FlipCTL/Slint components and can
-display a running game in an experimental fullscreen preview. It does not
-yet play audio, restore or persist frontend saves, use the touchpad or offer
-game selection and display settings. It does not replace the C++ app.
+display a running game, play audio, and restore and persist saves in an
+experimental fullscreen preview. Touchpad input, game selection and display
+settings are not implemented. It does not replace the C++ app.
 On Apple Silicon with Docker, first run `./build-flipctl-app.sh` to prepare
 the AppImage tools, then run:
 
@@ -48,11 +48,23 @@ the PS1 data directory containing `cores`, `system`, and `roms/MediEvil`:
 ./run-rust-ui-preview.sh /path/to/F1Emulator /path/to/PS1
 ```
 
-Open `http://localhost:18899/`. This isolated preview has **no sound and no
-persistent saves**; its temporary saves disappear when the container stops.
-The original preview on port 8899 is unchanged. The controls follow the
-[FlipCTL mapping](docs/controls/README.md#flipctl), except Back exits without
-saving. Stop the isolated preview with `docker stop f1-rust-ps1-preview`.
+Open `http://localhost:18899/`. The preview keeps saves in
+`saves/rust-preview/`, separate from existing C++ saves. Back saves and exits;
+if saving fails, Back retries and Esc exits without saving. The `.srm` and
+`.state` files use the C++ host's naming and format; compatibility depends on
+the same game and a compatible core version. The original preview on port 8899
+is unchanged.
+
+On macOS, play the container's audio through the speakers in another terminal
+(requires `ffplay`):
+
+```sh
+/path/to/F1Emulator/run-flipper-audio.sh f1-rust-ps1-preview
+```
+
+Audio is not streamed to the browser. Before stopping the container, use Back
+and wait for the FlipCTL menu; `docker stop f1-rust-ps1-preview` does not save
+an active game. See the [FlipCTL controls](docs/controls/README.md#flipctl).
 
 The browser preview applies an orange display tint; the app sends grayscale
 pixels. Physical hardware and extended gameplay are not yet tested. Review

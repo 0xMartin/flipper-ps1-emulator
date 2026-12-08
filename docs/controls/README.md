@@ -29,8 +29,8 @@ been tested. In the browser, enable **Show controls** to see key labels.
 Hold PTT while pressing the other button. Power is reserved. The touchpad and
 analog sticks are not mapped. Focus loss releases held buttons.
 
-The experimental Rust preview uses the same mapping, but Back exits without
-saving; audio and persistent saves are not implemented yet.
+The experimental Rust preview uses the same mapping. Back saves and exits;
+after a save error, Back retries and Esc exits without saving.
 
 <details>
 <summary>Desktop simulator controls (macOS / Linux, SDL2)</summary>

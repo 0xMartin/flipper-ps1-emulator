@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint.git", rev = "f130714f473ed2c374ca03ef9218abce681dbc9e" }
 libloading = "0.8.9"
+sdl2 = "0.38"
 slint = { version = "=1.17.1", default-features = false, features = ["compat-1-2", "backend-winit-wayland", "renderer-software", "std"] }
 
 [build-dependencies]

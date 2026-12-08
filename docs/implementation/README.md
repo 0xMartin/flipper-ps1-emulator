@@ -14,9 +14,17 @@ pipeline and is compared against it in tests. The
 [input mapper](../../rust/flipctl-ui/src/input.rs) preserves short presses
 until the core consumes a frame and clears held inputs on focus loss.
 
-The preview uses default display settings and does not play audio or implement
-frontend save persistence. It is not a replacement for the C++ application.
-See the [preview instructions](../../README.md#experimental-rust-ui).
+The worker queues stereo audio through SDL without creating an SDL window.
+Startup samples are buffered until audio is configured, and core timing changes
+update the audio rate and frame pacing. It restores SRAM before state and saves
+both on clean exit using the C++ host's `<ROM-stem>.srm` and `.state` naming.
+Each file is replaced atomically, but the pair is not a transaction. A save
+failure keeps the worker alive for retry or explicit exit without saving;
+forced termination does not save.
+
+The preview uses default display settings and a separate persistent save
+directory. It is not a replacement for the C++ application. See the
+[preview instructions](../../README.md#experimental-rust-ui).
 
 ## FlipCTL Wayland app (C++)
 

@@ -1,10 +1,13 @@
 //! Runs the native core off the UI thread and publishes only the latest frame.
 
+use crate::audio::Audio;
 use crate::display::{Pipeline, Settings};
 use crate::input::Buttons;
 use crate::libretro::Core;
+use crate::save::SavePaths;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -19,13 +22,25 @@ pub struct Paths {
 #[derive(Default)]
 pub struct Update {
     pub frame: Option<Vec<u8>>,
-    pub message: Option<String>,
+    pub status: Option<Status>,
+}
+
+pub enum Status {
+    Error(String),
+    SaveFailed(String),
+    Saved,
+}
+
+enum Command {
+    RetrySave,
+    Discard,
 }
 
 pub struct Game {
     pub buttons: Arc<Mutex<Buttons>>,
     updates: Arc<Mutex<Update>>,
     stop: Arc<AtomicBool>,
+    commands: Sender<Command>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -34,19 +49,24 @@ impl Game {
         let buttons = Arc::new(Mutex::new(Buttons::default()));
         let updates = Arc::new(Mutex::new(Update::default()));
         let stop = Arc::new(AtomicBool::new(false));
+        let (commands, receiver) = mpsc::channel();
         let worker_buttons = Arc::clone(&buttons);
         let worker_updates = Arc::clone(&updates);
         let worker_stop = Arc::clone(&stop);
         let worker = thread::Builder::new()
             .name("libretro".into())
             .spawn(move || {
-                let result = run(paths, &worker_buttons, &worker_updates, &worker_stop);
+                let result = run(
+                    paths,
+                    &worker_buttons,
+                    &worker_updates,
+                    &worker_stop,
+                    &receiver,
+                );
                 if let Err(error) = result {
                     eprintln!("PS1 preview: {error}");
                     match worker_updates.lock() {
-                        Ok(mut update) => {
-                            update.message = Some(format!("Error: {error}\nBack to exit"))
-                        }
+                        Ok(mut update) => update.status = Some(Status::Error(error)),
                         Err(_) => eprintln!("PS1 preview update state is poisoned"),
                     }
                 }
@@ -56,6 +76,7 @@ impl Game {
             buttons,
             updates,
             stop,
+            commands,
             worker: Some(worker),
         })
     }
@@ -67,11 +88,28 @@ impl Game {
             .map_err(|_| "preview update state is poisoned")?;
         Ok(std::mem::take(&mut *update))
     }
+
+    pub fn request_stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
+    pub fn retry_save(&self) -> Result<(), String> {
+        self.commands
+            .send(Command::RetrySave)
+            .map_err(|error| format!("cannot retry save: {error}"))
+    }
+
+    pub fn discard(&self) -> Result<(), String> {
+        self.commands
+            .send(Command::Discard)
+            .map_err(|error| format!("cannot discard save: {error}"))
+    }
 }
 
 impl Drop for Game {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
+        let _ = self.commands.send(Command::Discard);
         if let Some(worker) = self.worker.take() {
             if worker.join().is_err() {
                 eprintln!("PS1 preview emulation thread panicked");
@@ -85,18 +123,30 @@ fn run(
     buttons: &Mutex<Buttons>,
     updates: &Mutex<Update>,
     stop: &AtomicBool,
+    commands: &Receiver<Command>,
 ) -> Result<(), String> {
     let mut core = Core::load(&paths.core, &paths.rom, &paths.system, &paths.saves)?;
+    let saves = SavePaths::new(&paths.rom, &paths.saves)?;
+    core.restore(&saves)?;
+    let mut audio = Audio::open(core.sample_rate)?;
     let pipeline = Pipeline::new(Settings::default())?;
-    let frame_time = Duration::from_secs_f64(1.0 / core.fps);
+    let mut frame_time = Duration::from_secs_f64(1.0 / core.fps);
     let mut next = Instant::now();
-    eprintln!("PS1 preview: audio and frontend saves are disabled");
     while !stop.load(Ordering::Acquire) {
         let input = buttons
             .lock()
             .map_err(|_| "preview input state is poisoned")?
             .consume();
         let result = core.run_frame(input)?;
+        if let Some(timing) = result.timing {
+            if timing.sample_rate.round() != core.sample_rate.round() {
+                audio.configure(timing.sample_rate)?;
+            }
+            core.sample_rate = timing.sample_rate;
+            core.fps = timing.fps;
+            frame_time = Duration::from_secs_f64(1.0 / timing.fps);
+        }
+        audio.submit(&result.audio)?;
         if let Some(frame) = result.video {
             let pixels = pipeline.process(&frame)?;
             let mut update = updates
@@ -105,10 +155,6 @@ fn run(
             update.frame = Some(pixels);
         }
         if result.shutdown {
-            let mut update = updates
-                .lock()
-                .map_err(|_| "preview update state is poisoned")?;
-            update.message = Some("Core stopped\nBack to exit".into());
             break;
         }
         next += frame_time;
@@ -120,5 +166,32 @@ fn run(
             thread::sleep(delay);
         }
     }
-    Ok(())
+    loop {
+        match core.persist(&saves) {
+            Ok(()) => {
+                updates
+                    .lock()
+                    .map_err(|_| "preview update state is poisoned")?
+                    .status = Some(Status::Saved);
+                return Ok(());
+            }
+            Err(error) => {
+                eprintln!("PS1 preview save failed: {error}");
+                updates
+                    .lock()
+                    .map_err(|_| "preview update state is poisoned")?
+                    .status = Some(Status::SaveFailed(error));
+                match commands
+                    .recv()
+                    .map_err(|error| format!("save retry channel closed: {error}"))?
+                {
+                    Command::RetrySave => continue,
+                    Command::Discard => {
+                        eprintln!("PS1 preview: exiting without saving");
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
 }

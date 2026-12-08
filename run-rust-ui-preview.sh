@@ -10,6 +10,7 @@ root="$(cd "$(dirname "$0")" && pwd)"
 f1="$(cd "$1" && pwd)"
 data="$(cd "$2" && pwd)"
 app="$root/build/ps1-ui-prototype-aarch64.fap.AppImage"
+saves="$root/saves/rust-preview"
 name=f1-rust-ps1-preview
 
 for file in "$app" "$f1/runtime/entrypoint.sh" \
@@ -27,19 +28,22 @@ if docker container inspect "$name" >/dev/null 2>&1; then
     echo "Container $name already exists; refusing to replace it." >&2
     exit 1
 fi
+mkdir -p "$saves"
 
 docker run -d --rm --name "$name" \
+    --label org.f1emulator.runtime=3 \
     --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
     --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=512m \
     --tmpfs /run:rw,nosuid,nodev,mode=755,size=16m \
     --tmpfs /home/user:rw,exec,nosuid,nodev,uid=1000,gid=1000,mode=755,size=64m \
-    --tmpfs /saves:rw,nosuid,nodev,uid=1000,gid=1000,mode=755,size=64m \
     --mount "type=bind,src=$app,dst=/opt/ps1-ui-prototype.fap.AppImage,readonly" \
     --mount "type=bind,src=$f1/runtime/entrypoint.sh,dst=/opt/f1emulator-entrypoint.sh,readonly" \
     --mount "type=bind,src=$data/cores,dst=/inputs/cores,readonly" \
     --mount "type=bind,src=$data/roms/MediEvil,dst=/inputs/rom,readonly" \
     --mount "type=bind,src=$data/system,dst=/inputs/system,readonly" \
+    --mount "type=bind,src=$saves,dst=/saves" \
     -e HOME=/home/user -e XDG_RUNTIME_DIR=/tmp/flipctl-run \
+    -e PULSE_SERVER=unix:/tmp/flipctl-run/pulse/native \
     -e APPIMAGE_EXTRACT_AND_RUN=1 -e PS1_EXPERIMENTAL_PREVIEW=1 \
     -e PS1_CORE=/inputs/cores/pcsx_rearmed_libretro.so \
     -e PS1_ROM=/inputs/rom/MediEvil.cue \
@@ -56,7 +60,7 @@ for ((i = 0; i < 30; i++)); do
             bus=$(tr "\000" "\n" < /proc/$(pidof flipctl)/environ | grep "^DBUS_SESSION_BUS_ADDRESS=")
             exec env "$bus" flipctl open /home/user/Apps/Games/ps1-ui-prototype.fap.AppImage
         '; then
-            echo "Rust preview: http://localhost:18899/ (no audio or persistent saves)"
+            echo "Rust preview: http://localhost:18899/ (saves: $saves)"
             exit 0
         fi
         break

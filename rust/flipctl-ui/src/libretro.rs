@@ -1,5 +1,6 @@
 //! Experimental, single-instance libretro host. Cores are trusted native code.
 
+use crate::save::{self, SavePaths};
 use libloading::Library;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr, CString};
@@ -47,10 +48,10 @@ struct Geometry {
 }
 
 #[repr(C)]
-#[derive(Default, Clone, Copy)]
-struct Timing {
-    fps: f64,
-    sample_rate: f64,
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Timing {
+    pub fps: f64,
+    pub sample_rate: f64,
 }
 
 #[repr(C)]
@@ -88,6 +89,7 @@ pub struct FrameResult {
     pub video: Option<Frame>,
     pub audio: Vec<i16>,
     pub shutdown: bool,
+    pub timing: Option<Timing>,
 }
 
 struct Callbacks {
@@ -99,6 +101,7 @@ struct Callbacks {
     audio: Vec<i16>,
     buttons: u16,
     shutdown: bool,
+    timing: Option<Timing>,
     error: Option<String>,
 }
 
@@ -208,6 +211,15 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
             unsafe { *(data as *mut u64) = 1 << 1 };
             true
         }
+        32 => {
+            let timing = unsafe { (*(data as *const AvInfo)).timing };
+            if !valid_timing(timing) {
+                state.error = Some("invalid core timing".into());
+                return false;
+            }
+            state.timing = Some(timing);
+            true
+        }
         39 | 52 => {
             unsafe { *(data as *mut u32) = 0 };
             true
@@ -301,6 +313,11 @@ struct Functions {
     load_game: unsafe extern "C" fn(*const GameInfo) -> bool,
     unload_game: unsafe extern "C" fn(),
     run: unsafe extern "C" fn(),
+    serialize_size: unsafe extern "C" fn() -> usize,
+    serialize: unsafe extern "C" fn(*mut c_void, usize) -> bool,
+    unserialize: unsafe extern "C" fn(*const c_void, usize) -> bool,
+    memory_data: unsafe extern "C" fn(u32) -> *mut c_void,
+    memory_size: unsafe extern "C" fn(u32) -> usize,
 }
 
 pub struct Core {
@@ -339,6 +356,7 @@ impl Core {
             audio: Vec::new(),
             buttons: 0,
             shutdown: false,
+            timing: None,
             error: None,
         };
         if IN_USE
@@ -385,6 +403,20 @@ impl Core {
             ),
             unload_game: symbol!("retro_unload_game", unsafe extern "C" fn()),
             run: symbol!("retro_run", unsafe extern "C" fn()),
+            serialize_size: symbol!("retro_serialize_size", unsafe extern "C" fn() -> usize),
+            serialize: symbol!(
+                "retro_serialize",
+                unsafe extern "C" fn(*mut c_void, usize) -> bool
+            ),
+            unserialize: symbol!(
+                "retro_unserialize",
+                unsafe extern "C" fn(*const c_void, usize) -> bool
+            ),
+            memory_data: symbol!(
+                "retro_get_memory_data",
+                unsafe extern "C" fn(u32) -> *mut c_void
+            ),
+            memory_size: symbol!("retro_get_memory_size", unsafe extern "C" fn(u32) -> usize),
         };
         if unsafe { api() } != 1 {
             return Err("unsupported libretro API version".into());
@@ -440,14 +472,15 @@ impl Core {
         let mut av = AvInfo::default();
         unsafe { (host.functions.av_info)(&mut av) };
         host.check_error()?;
-        if !av.timing.fps.is_finite()
-            || av.timing.fps <= 0.0
-            || av.timing.fps > 1000.0
-            || !av.timing.sample_rate.is_finite()
-            || av.timing.sample_rate <= 0.0
-        {
+        if !valid_timing(av.timing) {
             return Err("invalid core timing".into());
         }
+        CALLBACKS
+            .lock()
+            .map_err(|_| "libretro callback state is poisoned")?
+            .as_mut()
+            .ok_or("libretro callbacks unavailable")?
+            .timing = None;
         host.fps = av.timing.fps;
         host.sample_rate = av.timing.sample_rate;
         Ok(host)
@@ -485,8 +518,75 @@ impl Core {
             video: state.video.take(),
             audio: std::mem::take(&mut state.audio),
             shutdown: state.shutdown,
+            timing: state.timing.take(),
         })
     }
+
+    pub fn restore(&mut self, paths: &SavePaths) -> Result<(), String> {
+        let sram_size = unsafe { (self.functions.memory_size)(0) };
+        let state_size = unsafe { (self.functions.serialize_size)() };
+        let sram = save::read_optional(&paths.sram, sram_size)?;
+        let state = save::read_optional(&paths.state, state_size)?;
+        if let Some(data) = sram {
+            let memory = unsafe { (self.functions.memory_data)(0) };
+            if memory.is_null() || data.len() > isize::MAX as usize {
+                return Err(format!("invalid save RAM: {}", paths.sram.display()));
+            }
+            unsafe {
+                std::ptr::copy_nonoverlapping(data.as_ptr(), memory.cast::<u8>(), data.len())
+            };
+        }
+        if let Some(data) = state {
+            if !unsafe { (self.functions.unserialize)(data.as_ptr().cast(), data.len()) } {
+                return Err(format!("cannot restore state: {}", paths.state.display()));
+            }
+        }
+        self.check_error()
+    }
+
+    pub fn persist(&mut self, paths: &SavePaths) -> Result<(), String> {
+        self.check_error()?;
+        let sram_size = unsafe { (self.functions.memory_size)(0) };
+        let sram = if sram_size > 0 {
+            let memory = unsafe { (self.functions.memory_data)(0) };
+            if memory.is_null() || sram_size > isize::MAX as usize {
+                return Err("core returned invalid save RAM".into());
+            }
+            Some(unsafe { std::slice::from_raw_parts(memory.cast::<u8>(), sram_size) }.to_vec())
+        } else {
+            None
+        };
+        let state_size = unsafe { (self.functions.serialize_size)() };
+        let state = if state_size > 0 {
+            let mut state = Vec::new();
+            state
+                .try_reserve_exact(state_size)
+                .map_err(|e| format!("cannot allocate save state: {e}"))?;
+            state.resize(state_size, 0);
+            if !unsafe { (self.functions.serialize)(state.as_mut_ptr().cast(), state.len()) } {
+                return Err("core failed to serialize state".into());
+            }
+            Some(state)
+        } else {
+            None
+        };
+        self.check_error()?;
+        if let Some(sram) = sram {
+            save::write_atomic(&paths.sram, &sram)?;
+        }
+        if let Some(state) = state {
+            save::write_atomic(&paths.state, &state)?;
+        }
+        Ok(())
+    }
+}
+
+fn valid_timing(timing: Timing) -> bool {
+    timing.fps.is_finite()
+        && timing.fps > 0.0
+        && timing.fps <= 1000.0
+        && timing.sample_rate.is_finite()
+        && (1000.0..=384_000.0).contains(&timing.sample_rate)
 }
 
 impl Drop for Core {
@@ -581,5 +681,41 @@ mod tests {
             unsafe { video(usize::MAX as *const c_void, 1, 1, 4) };
             assert!(host.run_frame(0).unwrap_err().contains("video"));
         }
+        let paths = SavePaths::new(&rom, &fixture.0).unwrap();
+        {
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            host.restore(&paths).unwrap();
+            host.run_frame(0).unwrap();
+            host.persist(&paths).unwrap();
+        }
+        assert_eq!(fs::read(&paths.state).unwrap(), 1_u32.to_ne_bytes());
+        assert_eq!(fs::read(&paths.sram).unwrap(), [1, 0, 0, 0]);
+        {
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            host.restore(&paths).unwrap();
+            let output = host.run_frame(0).unwrap();
+            assert_eq!(&output.audio[output.audio.len() - 2..], &[2, 2]);
+            host.persist(&paths).unwrap();
+        }
+        assert_eq!(fs::read(&paths.state).unwrap(), 2_u32.to_ne_bytes());
+        assert_eq!(fs::read(&paths.sram).unwrap(), [2, 0, 0, 0]);
+        fs::write(&paths.state, [42]).unwrap();
+        {
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            assert!(host.restore(&paths).is_err());
+        }
+        assert_eq!(fs::read(&paths.state).unwrap(), [42]);
+        assert_eq!(fs::read(&paths.sram).unwrap(), [2, 0, 0, 0]);
+        let failed_target = fixture.0.join("cannot-replace.state");
+        fs::create_dir(&failed_target).unwrap();
+        assert!(save::write_atomic(&failed_target, &[1, 2, 3]).is_err());
+        assert!(failed_target.is_dir());
+        assert!(!fs::read_dir(&fixture.0).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("cannot-replace.state.tmp.")
+        }));
     }
 }
