@@ -5,6 +5,30 @@
 [Implementation](../implementation/README.md) ·
 [Examples](../examples/README.md)
 
+## FlipCTL
+
+These are FlipCTL's forwarded Wayland keys; the physical device has not yet
+been tested. In the browser, enable **Show controls** to see key labels.
+
+| Flipper input | Browser key | PS1 control |
+| --- | --- | --- |
+| D-pad | arrows | D-pad |
+| Ok | Enter | Cross |
+| Esc | Z | Square |
+| View | X | Circle |
+| Edit | V | Triangle |
+| Run | B | Start |
+| PTT + Esc | A + Z | L1 |
+| PTT + View | A + X | R1 |
+| PTT + Edit | A + V | L2 |
+| PTT + Ok | A + Enter | R2 |
+| PTT + Run | A + B | Select |
+| Back | Backspace | Clean exit and save |
+| App Switcher | Tab | FlipCTL app switcher |
+
+Hold PTT while pressing the other button. Power is reserved. The touchpad and
+analog sticks are not mapped. Focus loss releases held buttons.
+
 ## Simulator (macOS / Linux, SDL2)
 
 The simulator maps the keyboard and mouse/trackpad to a virtual PS1 controller.
@@ -70,14 +94,3 @@ Closing the window, Ctrl-C/SIGINT or SIGTERM also triggers a clean exit; see
 
 These bindings are a desktop approximation for development. They are not a
 confirmed mapping for the final hardware.
-
-## Flipper One (physical hardware)
-
-Not yet defined. The hardware backend is a nonfunctional scaffold, and the
-final button/touchpad layout and FlipCTL input API are not yet available. This
-section will document the real mapping (D-pad, bottom buttons, Back/App
-Switcher, touchpad) once the hardware input interface is known and implemented.
-
-| Flipper One input | PS1 / virtual control |
-| --- | --- |
-| _TBD_ | _TBD_ |

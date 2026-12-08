@@ -18,6 +18,8 @@ add_executable(flipperone-ps1-emulator
     src/main.cpp
     src/core/libretro_host.cpp
     src/backend/simulator_backend.cpp
+    src/backend/sdl_audio.cpp
+    src/backend/flipctl_backend.cpp
     src/backend/flipper_hardware_backend.cpp)
 target_link_libraries(flipperone-ps1-emulator PRIVATE emulator_common SDL2::SDL2 ${CMAKE_DL_LIBS})
 target_compile_options(flipperone-ps1-emulator PRIVATE -Wall -Wextra -O2)
@@ -34,12 +36,18 @@ if(BUILD_TESTING)
     target_compile_options(display_config_tests PRIVATE -Wall -Wextra -O2)
     add_test(NAME display_config_tests COMMAND display_config_tests)
 
-    add_executable(simulator_backend_tests tests/simulator_backend_tests.cpp src/backend/simulator_backend.cpp)
+    add_executable(simulator_backend_tests tests/simulator_backend_tests.cpp src/backend/simulator_backend.cpp src/backend/sdl_audio.cpp)
     target_link_libraries(simulator_backend_tests PRIVATE emulator_common SDL2::SDL2)
     target_compile_options(simulator_backend_tests PRIVATE -Wall -Wextra -O2)
     add_test(NAME simulator_backend_tests COMMAND simulator_backend_tests)
     set_tests_properties(simulator_backend_tests PROPERTIES
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+
+    add_executable(flipctl_backend_tests tests/flipctl_backend_tests.cpp src/backend/flipctl_backend.cpp src/backend/sdl_audio.cpp)
+    target_link_libraries(flipctl_backend_tests PRIVATE emulator_common SDL2::SDL2)
+    target_compile_options(flipctl_backend_tests PRIVATE -Wall -Wextra -O2)
+    add_test(NAME flipctl_backend_tests COMMAND flipctl_backend_tests)
+    set_tests_properties(flipctl_backend_tests PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
 
     add_library(mock_libretro SHARED tests/mock_libretro.cpp)
     target_include_directories(mock_libretro PRIVATE src)
@@ -57,6 +65,14 @@ if(BUILD_TESTING)
         --save-dir ${CMAKE_CURRENT_BINARY_DIR}/smoke-saves)
     set_tests_properties(simulator_smoke PROPERTIES
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    add_test(NAME flipctl_smoke COMMAND flipperone-ps1-emulator
+        --core $<TARGET_FILE:mock_libretro>
+        --rom ${CMAKE_CURRENT_SOURCE_DIR}/tests/mock.rom
+        --backend flipctl --no-audio
+        --display-config ${CMAKE_CURRENT_BINARY_DIR}/flipctl-smoke-display.conf
+        --system-dir ${CMAKE_CURRENT_BINARY_DIR}/flipctl-smoke-system
+        --save-dir ${CMAKE_CURRENT_BINARY_DIR}/flipctl-smoke-saves)
+    set_tests_properties(flipctl_smoke PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
     add_test(NAME display_config_cli COMMAND ${CMAKE_COMMAND}
         -DEMULATOR=$<TARGET_FILE:flipperone-ps1-emulator>
         -DCORE=$<TARGET_FILE:mock_libretro>

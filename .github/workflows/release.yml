@@ -78,8 +78,8 @@ jobs:
 
           - The binary dynamically links SDL2; install it first
             (`libsdl2-2.0-0` on Debian/Ubuntu).
-          - The Flipper hardware backend is still a nonfunctional scaffold; this
-            build currently runs the SDL2 simulator backend only.
+          - The direct hardware backend is still a nonfunctional scaffold.
+            The SDL2 simulator and FlipCTL Wayland backends are available.
           - No emulator cores, BIOS files or games are included. See the setup
             guide in `docs/setup/README.md`.
           EOF

@@ -1,4 +1,5 @@
 #include "backend/flipper_hardware_backend.h"
+#include "backend/flipctl_backend.h"
 #include "backend/simulator_backend.h"
 #include "core/libretro_host.h"
 #include "dsp/display_config.h"
@@ -19,13 +20,14 @@ namespace
 
     void usage(std::ostream &out)
     {
-        out << "Usage: flipperone-ps1-emulator --core PATH --rom PATH --backend sim|flipper\n"
+        out << "Usage: flipperone-ps1-emulator --core PATH --rom PATH --backend sim|flipper|flipctl\n"
                "       [--system-dir PATH] [--save-dir PATH] [--gamma N] [--contrast N]\n"
                "       [--brightness N] [--sharpen N] [--deadzone N] [--no-restore]\n"
-               "       [--display-config PATH]\n"
+               "       [--display-config PATH] [--no-audio]\n"
                "\n"
                "  --display-config PATH  Load/create display settings at PATH instead of\n"
                "                         the user config directory. CLI values take priority.\n"
+               "  --no-audio    Disable audio in the FlipCTL backend.\n"
                "  --no-restore  Start from scratch: skip loading the existing save state\n"
                "                and SRAM. Exiting cleanly still overwrites them.\n";
     }
@@ -59,6 +61,7 @@ int main(int argc, char **argv)
         std::optional<float> gamma, contrast, brightness, sharpen;
         float deadzone = 0.2f;
         bool restore_saves = true;
+        bool audio_enabled = true;
 
         for (int i = 1; i < argc; ++i)
         {
@@ -71,6 +74,11 @@ int main(int argc, char **argv)
             if (arg == "--no-restore")
             {
                 restore_saves = false;
+                continue;
+            }
+            if (arg == "--no-audio")
+            {
+                audio_enabled = false;
                 continue;
             }
             if (i + 1 >= argc)
@@ -102,11 +110,13 @@ int main(int argc, char **argv)
                 throw std::invalid_argument("unknown option: " + arg);
         }
 
-        if (core.empty() || rom.empty() || (backend_name != "sim" && backend_name != "flipper"))
+        if (core.empty() || rom.empty() || (backend_name != "sim" && backend_name != "flipper" && backend_name != "flipctl"))
         {
             usage(std::cerr);
             throw std::invalid_argument("core, ROM and a valid backend are required");
         }
+        if (!audio_enabled && backend_name != "flipctl")
+            throw std::invalid_argument("--no-audio is supported only with --backend flipctl");
 
         if (display_config.empty())
             display_config = dsp::default_display_config_path();
@@ -131,6 +141,8 @@ int main(int argc, char **argv)
             simulator = instance.get();
             backend = std::move(instance);
         }
+        else if (backend_name == "flipctl")
+            backend = std::make_unique<backend::FlipctlBackend>(audio_enabled);
         else
             backend = std::make_unique<backend::FlipperHardwareBackend>();
 

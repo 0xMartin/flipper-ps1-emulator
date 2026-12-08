@@ -22,9 +22,16 @@ or physical display quality.
 ## Physical Flipper One tests
 
 No physical hardware test images are available yet. This section is reserved
-for real display photographs and test results once the hardware and its
-display/input/audio interfaces are available. The hardware backend is currently
-a nonfunctional scaffold.
+for real display photographs and test results. The direct hardware backend is
+currently a nonfunctional scaffold.
+
+## FlipCTL preview
+
+MediEvil reached its title screen and new-game sequence through FlipCTL on
+Debian ARM64 in Docker Desktop on Apple Silicon, using PCSX-ReARMed
+`r26l-178-g7392607` and the default display tuning. Start and Cross were tested
+through the browser; this does not establish full gameplay, sound, performance,
+or physical-device compatibility.
 
 ## Adding new images
 

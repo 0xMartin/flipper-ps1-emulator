@@ -1,5 +1,6 @@
 #pragma once
 #include "backend/backend.h"
+#include "backend/sdl_audio.h"
 #include <SDL.h>
 #include <functional>
 
@@ -24,8 +25,7 @@ namespace backend
         SDL_Window *window_ = nullptr;
         SDL_Renderer *renderer_ = nullptr;
         SDL_Texture *texture_ = nullptr;
-        SDL_AudioDeviceID audio_ = 0;
-        int sample_rate_ = 0;
+        SdlAudio audio_;
         bool amber_ = true;
         bool real_size_ = false;
         bool has_frame_ = false;

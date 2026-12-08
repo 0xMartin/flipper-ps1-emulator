@@ -116,8 +116,7 @@ namespace backend
 
     SimulatorBackend::~SimulatorBackend()
     {
-        if (audio_)
-            SDL_CloseAudioDevice(audio_);
+        audio_.close();
         SDL_DestroyTexture(texture_);
         SDL_DestroyRenderer(renderer_);
         SDL_DestroyWindow(window_);
@@ -258,44 +257,12 @@ namespace backend
 
     void SimulatorBackend::configure(double sample_rate)
     {
-        if (!std::isfinite(sample_rate) || sample_rate < 1000 || sample_rate > 384000)
-            throw std::runtime_error("invalid core audio sample rate");
-        const int rate = static_cast<int>(std::lround(sample_rate));
-        if (audio_ && rate == sample_rate_)
-            return;
-        if (audio_)
-        {
-            SDL_CloseAudioDevice(audio_);
-            audio_ = 0;
-        }
-        SDL_AudioSpec desired{};
-        desired.freq = rate;
-        desired.format = AUDIO_S16SYS;
-        desired.channels = 2;
-        desired.samples = 1024;
-        audio_ = SDL_OpenAudioDevice(nullptr, 0, &desired, nullptr, 0);
-        if (!audio_)
-            throw sdl_error("SDL_OpenAudioDevice");
-        sample_rate_ = rate;
-        SDL_PauseAudioDevice(audio_, 0);
+        audio_.configure(sample_rate);
     }
 
     void SimulatorBackend::submit(const int16_t *samples, std::size_t frames)
     {
-        if (!audio_)
-            throw std::runtime_error("audio submitted before configuration");
-        if (!samples && frames)
-            throw std::runtime_error("invalid audio samples");
-        if (frames > std::numeric_limits<Uint32>::max() / (2 * sizeof(int16_t)))
-            throw std::runtime_error("audio batch too large");
-        // Drop excess queued audio rather than allowing latency to grow without bound.
-        if (SDL_GetQueuedAudioSize(audio_) > static_cast<Uint32>(sample_rate_ * 4 / 4))
-        {
-            SDL_ClearQueuedAudio(audio_);
-            std::cerr << "Audio queue overrun; discarded buffered audio\n";
-        }
-        if (frames && SDL_QueueAudio(audio_, samples, static_cast<Uint32>(frames * 2 * sizeof(int16_t))) != 0)
-            throw sdl_error("SDL_QueueAudio");
+        audio_.submit(samples, frames);
     }
 
     bool SimulatorBackend::poll(input::InputMapper &mapper)

@@ -19,6 +19,8 @@ This repository contains the source code for:
   physical Flipper One hardware. It renders the 256×144 output at 4× scale
   with a toggleable amber LCD palette, plays audio and maps keyboard and
   mouse/trackpad to the virtual PS1 controller.
+- **A FlipCTL Wayland app** that presents processed frames at 256×144 and
+  maps FlipCTL's forwarded keys to a PS1 controller.
 - **A hardware backend scaffold** prepared for the real Flipper One
   (evdev input, ALSA audio, display transport), to be implemented once the
   device APIs are available.
@@ -38,8 +40,12 @@ This repository contains the source code for:
   nearest-neighbor scaling, stereo audio, keyboard and mouse/trackpad input.
 - The macOS build, pipeline/input tests, mock-core integration tests and SDL
   smoke test pass. PCSX-ReARMed with MediEvil has reached successful loading;
-  full gameplay and Linux compatibility still need validation. A headless
+  extended gameplay still needs validation. A macOS headless
   real-core check encountered a shutdown stall.
+- The FlipCTL app has been tested with PCSX-ReARMed and MediEvil in an ARM64
+  Docker-based Flipper OS preview. It has not been tested on physical hardware.
+  See [FlipCTL setup](docs/setup/README.md#flipctl-app-linux-arm64) and
+  [controls](docs/controls/README.md#flipctl).
 - The Flipper hardware backend is a **nonfunctional scaffold** awaiting the
   actual input, audio and display APIs. Selecting `--backend flipper` reports
   an error rather than pretending to communicate with hardware.

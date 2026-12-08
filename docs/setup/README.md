@@ -162,6 +162,55 @@ scaling may affect physical size. See the [controls guide](../controls/README.md
 ./build/flipperone-ps1-emulator --help
 ```
 
+## FlipCTL app (Linux ARM64)
+
+FlipCTL runs the emulator as an SDL2 Wayland client on a 256×144 output; it
+captures frames and forwards keys to the app. It requires the device's SDL2
+runtime (`libsdl2-2.0-0`), a compatible ARM64 libretro core and user-provided
+BIOS and game files. It does not write directly to SPI or emulate the MCU.
+
+On an Apple Silicon Mac with Docker:
+
+```sh
+./build-flipctl-app.sh
+```
+
+The script builds and tests in Debian ARM64, verifies pinned AppImage tooling
+and writes `build/ps1-aarch64.fap.AppImage`. It never packages BIOSes or games.
+Install that file as `~/Apps/Games/ps1-aarch64.fap.AppImage` in FlipCTL.
+Provide your own files separately:
+
+```text
+~/PS1/
+  cores/pcsx_rearmed_libretro.so
+  system/scph5501.bin
+  roms/MediEvil/MediEvil.cue
+  roms/MediEvil/MediEvil (Track 1).bin
+  roms/MediEvil/MediEvil (Track 2).bin
+  saves/
+```
+
+Preserve all filenames referenced by the cue sheet. The
+[Libretro ARM64 buildbot](https://buildbot.libretro.com/nightly/linux/aarch64/latest/)
+provides a PCSX-ReARMed core; verify compatibility and its license separately.
+Choose **Apps → Games → PlayStation 1**. The first version automatically loads
+the MediEvil cue above; there is no ROM-selection page yet.
+
+`PS1_DATA_DIR`, `PS1_CORE`, `PS1_SYSTEM_DIR`, `PS1_SAVE_DIR` and `PS1_ROM`
+can override the default paths. `AppRun` also accepts a ROM path as its first
+argument, so a future selector can launch a chosen file without changing the
+emulation backend. Missing core, BIOS directory or game is reported in the
+app's log. Do not distribute BIOS or game files with the bundle.
+
+Audio is enabled by default on a real Linux system. For an environment with no
+audio device, create an empty `~/PS1/no-audio` file; the app passes
+`--no-audio` explicitly. Remove it to use audio again. In the local Docker
+preview audio is disabled; real-device audio has not been verified.
+
+Back cleanly exits and writes saves; App Switcher backgrounds the app. The
+backend still cannot save if the core blocks or the app is forcibly terminated.
+See the [FlipCTL controls](../controls/README.md#flipctl).
+
 ## Controls
 
 Keyboard, mouse/trackpad and hotkey bindings are documented in the
@@ -265,7 +314,11 @@ clean-exit saves.
 - **Shutdown stalls:** the host cannot complete a clean exit while a core call
   does not return. A real-core headless check encountered this; full gameplay
   and shutdown compatibility still require validation.
-- **`--backend flipper` fails:** expected for now; only the simulator works.
+- **`--backend flipper` fails:** expected; the direct hardware scaffold is
+  separate from `--backend flipctl`.
+- **FlipCTL app exits immediately:** inspect FlipCTL's log, verify the ARM64
+  core and all paths, and check whether an audio device is available. The
+  local Docker preview needs `~/PS1/no-audio`.
 
 For source changes and tests, continue with the
 [implementation guide](../implementation/README.md).

@@ -1,0 +1,5 @@
+name = "PlayStation 1"
+wayland = "./AppRun"
+audio = true
+folder = "Games"
+back_leaves = false

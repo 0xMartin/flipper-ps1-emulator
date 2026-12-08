@@ -151,7 +151,21 @@ active core call returns. Forced termination and crashes do not save.
 - Queued stereo PCM playback.
 - Keyboard buttons and relative mouse/trackpad input.
 
-### Flipper One scaffold
+### FlipCTL Wayland app
+
+`FlipctlBackend` creates a 256×144 SDL window for FlipCTL's
+headless Wayland compositor, converts the 6-bit processed frame into 8-bit
+grayscale and receives the compositor's forwarded key events. A held PTT
+modifier exposes PS1 shoulder buttons and Select; focus loss clears all held
+keys. Back exits through the normal host lifecycle. The app manifest and
+`AppRun` are in `packaging/flipctl/`. ROM selection is kept outside the backend:
+the launcher accepts a path and currently defaults to MediEvil.
+
+The simulator and FlipCTL share the SDL queued-audio implementation. Audio may
+be explicitly disabled for a headless preview with no sound device. FlipCTL
+handles the real screen transport; this backend does not speak to the RP2350.
+
+### Flipper One direct-hardware scaffold
 
 [FlipperHardwareBackend](../../src/backend/flipper_hardware_backend.cpp)
 is deliberately nonfunctional and reports an explicit error when selected.
@@ -185,6 +199,8 @@ Available tests:
 | `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, input port isolation, startup/runtime audio order, persistence, restoration, `--no-restore`, stop-flag shutdown, lifecycle misuse (run before load, double load, second host) and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
 | `simulator_smoke` | Complete executable with mock core and SDL dummy video/audio drivers |
 | `simulator_backend_tests` | Menu scale changes, palette selection, settings save/cancel and live pipeline update, and exit |
+| `flipctl_backend_tests` | FlipCTL button chords, key release, focus loss and clean Back exit |
+| `flipctl_smoke` | Full FlipCTL backend with the mock core and SDL dummy video |
 | `display_config_tests` | User config paths, default file creation/reload, partial profiles, comments, invalid settings and I/O failures |
 | `display_config_cli` | End-to-end creation, file loading, CLI priority without rewriting the profile, and invalid-config exit diagnostics |
 
@@ -195,9 +211,9 @@ ctest --test-dir build -R '^(host_tests|simulator_smoke)$' --output-on-failure
 ```
 
 Mock tests do not prove compatibility with commercial games, real BIOS files,
-audio devices or hardware. The macOS tests pass, and PCSX-ReARMed
-startup has been observed; Linux, full gameplay and physical hardware still
-need validation. Record new visual results in the
+audio devices or hardware. macOS and Linux ARM64 tests pass, and PCSX-ReARMed
+startup has been observed in a Docker preview; full gameplay and physical
+hardware still need validation. Record new visual results in the
 [examples gallery](../examples/README.md).
 
 ## CI and releases
@@ -214,8 +230,8 @@ GitHub Actions workflows live in [.github/workflows/](../../.github/workflows/):
   repositories) it builds, tests and packages a single `linux-arm64` tarball —
   the Flipper One target platform — with a SHA-256 checksum, then creates a
   `v<version>` GitHub release with the artifact. The binary dynamically links
-  SDL2 and still contains only the simulator backend until the hardware
-  backend is implemented.
+  SDL2 and includes the simulator and FlipCTL backends. Direct hardware access
+  remains a scaffold.
 
 Pull requests use the shared
 [pull request template](../../.github/pull_request_template.md).
