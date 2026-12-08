@@ -45,20 +45,3 @@ Screenshots alone do not establish performance, complete gameplay compatibility
 or physical display quality.
 
 </details>
-
-## Adding new images
-
-Store screenshots and future hardware photographs in [docs/img/](../img/).
-Reference them here with relative Markdown image links. Prefer descriptive
-filenames, such as `sim-medievil-amber.png` or
-`flipper-medievil-display.jpg`, for new images.
-
-For each new result, record:
-
-- Simulator screenshot or real hardware photograph.
-- Game, core and core version.
-- OS/CPU for simulator runs, or hardware/firmware revision for device tests.
-- Display tuning and amber/monochrome palette.
-- What was tested and any known issues; include measured FPS only when measured.
-
-Keep simulator and physical hardware results in their respective sections.
