@@ -14,6 +14,13 @@ through the browser; this does not establish full gameplay, sound, performance,
 or physical-device compatibility. See [FlipCTL setup](../setup/README.md#flipctl-app-linux-arm64)
 and [controls](../controls/README.md#flipctl).
 
+| FlipCTL 1 | FlipCTL 2 | FlipCTL 3 |
+| --- | --- | --- |
+| ![MediEvil in the FlipCTL preview, gameplay](../img/img-4.png) | ![MediEvil in the FlipCTL preview, cave scene](../img/img-5.png) | ![MediEvil in the FlipCTL preview, New Game menu](../img/img-6.png) |
+
+These images show the FlipCTL preview of the Flipper One interface running in
+Docker, not photographs of a physical device.
+
 ## Physical Flipper One tests
 
 No physical hardware test images are available yet. This section is reserved
