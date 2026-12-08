@@ -15,22 +15,8 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Linux x86_64
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
-      - name: Check out sources
-        uses: actions/checkout@v4
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build libsdl2-dev
-
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
+      - uses: actions/checkout@v4
+      - name: Test and build Flipper PS1
+        run: ./scripts/build.sh

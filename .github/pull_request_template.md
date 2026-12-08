@@ -19,13 +19,12 @@
 
 <!-- Check all that apply. -->
 
-- [ ] Libretro host (`src/core/`)
-- [ ] Display pipeline / DSP (`src/dsp/`)
-- [ ] Input mapping (`src/input/`)
-- [ ] SDL2 simulator backend (`src/backend/`)
-- [ ] FlipCTL Wayland backend (`src/backend/`)
-- [ ] Documentation (`docs/`, `README.md`)
-- [ ] Build / CI (`CMakeLists.txt`, `.github/`)
+- [ ] Libretro host
+- [ ] Display pipeline
+- [ ] Input mapping
+- [ ] FlipCTL UI
+- [ ] Documentation
+- [ ] Build / CI
 
 ## Changes
 
@@ -36,20 +35,17 @@
 ## How was this tested?
 
 <!-- Commands run and their results, e.g.:
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-Manual simulator run with core/game (which core, OS, what was verified). -->
+./scripts/build.sh
+Docker preview with core/game (what was verified). -->
 
 ## Screenshots
 
-<!-- For display-pipeline or simulator changes, add before/after screenshots
-and place reusable ones in docs/img/. Delete this section if not applicable. -->
+<!-- Add before/after screenshots if applicable. -->
 
 ## Checklist
 
-- [ ] Builds cleanly with `-Wall -Wextra -O2` (zero warnings)
-- [ ] `ctest --test-dir build --output-on-failure` passes locally
+- [ ] Build and tests pass
 - [ ] New behavior is covered by tests where practical
-- [ ] Documentation (`README.md`, `docs/`) updated where affected
+- [ ] Documentation updated where affected
 - [ ] No BIOS files, game images or other copyrighted content included
 - [ ] No secrets or machine-specific absolute paths committed

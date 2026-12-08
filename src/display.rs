@@ -240,6 +240,7 @@ mod tests {
 
     #[test]
     fn preserves_reference_frames_for_padded_color_frames() {
+        // Full reference frames from the former display pipeline, in format order.
         let reference = include_bytes!("test_support/display-reference.bin");
         let pipeline = Pipeline::new(Settings::default()).unwrap();
 
