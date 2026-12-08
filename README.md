@@ -14,7 +14,8 @@ On an Apple Silicon Mac with Docker, internet access, `curl` and `shasum`:
 The script builds and tests the Linux ARM64 app, producing
 `build/ps1-aarch64.fap.AppImage`. Install it in FlipCTL and supply a compatible
 ARM64 libretro core, your own BIOS and game files separately; none are bundled.
-The current launcher defaults to MediEvil. See the
+The C++ app launcher defaults to MediEvil; the experimental Rust preview has a
+Games screen that discovers supported images under the ROM directory. See the
 [FlipCTL setup guide](docs/setup/README.md#flipctl-app-linux-arm64) and
 [controls](docs/controls/README.md#flipctl).
 
@@ -40,20 +41,30 @@ the AppImage tools, then run:
 ```
 
 This runs the prototype tests and creates
-`build/ps1-ui-prototype-aarch64.fap.AppImage`. To preview MediEvil in a
+`build/ps1-ui-prototype-aarch64.fap.AppImage`. To browse and play games in a
 separate Docker-based FlipCTL instance, provide the F1Emulator directory and
-the PS1 data directory containing `cores`, `system`, and `roms/MediEvil`:
+the PS1 data directory containing `cores`, `system`, and `roms`:
 
 ```sh
 ./run-rust-ui-preview.sh /path/to/F1Emulator /path/to/PS1
 ```
 
-Open `http://localhost:18899/`. The preview keeps saves in
-`saves/rust-preview/`, separate from existing C++ saves. Back saves and exits;
-if saving fails, Back retries and Esc exits without saving. The `.srm` and
+Open `http://localhost:18899/`. In **Games**, use Up/Down and OK to launch a
+listed `.cue`, `.chd`, `.pbp` or `.iso` image; actual support depends on the
+selected core. Back returns to Games after saving; if saving fails, Back
+retries and Esc returns to Games without saving. Saves are kept in
+`saves/rust-preview/`, separate from existing C++ saves. The `.srm` and
 `.state` files use the C++ host's naming and format; compatibility depends on
 the same game and a compatible core version. The original preview on port 8899
 is unchanged.
+
+To replace a previously running Rust preview, first use Back to save and exit
+the game, then stop the old container and rerun the script:
+
+```sh
+docker stop f1-rust-ps1-preview
+./run-rust-ui-preview.sh /path/to/F1Emulator /path/to/PS1
+```
 
 On macOS, play the container's audio through the speakers in another terminal
 (requires `ffplay`):

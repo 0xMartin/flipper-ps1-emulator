@@ -38,14 +38,16 @@ FlipCTL. Provide your own files separately:
 Preserve all filenames referenced by the cue sheet. The
 [Libretro ARM64 buildbot](https://buildbot.libretro.com/nightly/linux/aarch64/latest/)
 provides a PCSX-ReARMed core; verify compatibility and its license separately.
-Choose **Apps → Games → PlayStation 1**. The first version automatically loads
-the MediEvil cue above; there is no ROM-selection page yet.
+Choose **Apps → Games → PlayStation 1**. The C++ app currently starts the
+MediEvil cue above by default. The separate experimental Rust preview has a
+Games screen that discovers `.cue`, `.chd`, `.pbp` and `.iso` files under its
+configured ROM directory; the selected core must support the chosen image
+format.
 
 `PS1_DATA_DIR`, `PS1_CORE`, `PS1_SYSTEM_DIR`, `PS1_SAVE_DIR` and `PS1_ROM`
 can override the default paths. `AppRun` also accepts a ROM path as its first
-argument, so a future selector can launch a chosen file without changing the
-emulation backend. Missing core, BIOS directory or game is reported in the
-app's log. Do not distribute BIOS or game files with the bundle.
+argument. Missing core, BIOS directory or game is reported in the app's log.
+Do not distribute BIOS or game files with the bundle.
 
 Audio is enabled by default and requires an available audio output. In a
 headless environment without one, create an empty `~/PS1/no-audio` file to

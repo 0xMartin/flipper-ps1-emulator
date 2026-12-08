@@ -1,5 +1,7 @@
 import { Shell } from "@app/shell.slint";
-import { MenuBody } from "@flipctl/list.slint";
+import { MenuBody, ListItem } from "@flipctl/list.slint";
+
+export { ListItem }
 
 export component AppWindow inherits Shell {
     in property <int> selected;
@@ -35,6 +37,10 @@ export component AppWindow inherits Shell {
 export component GameWindow inherits Shell {
     in property <image> frame;
     in property <string> message;
+    in property <[ListItem]> games;
+    in property <int> selected;
+    in property <int> scroll;
+    in property <bool> showing-game;
     callback keyed(string, bool);
     callback input-focus-lost();
 
@@ -46,7 +52,7 @@ export component GameWindow inherits Shell {
         root.keyed(text, down);
     }
 
-    Image {
+    if root.showing-game: Image {
         width: 100%;
         height: 100%;
         source: root.frame;
@@ -54,7 +60,17 @@ export component GameWindow inherits Shell {
         image-rendering: pixelated;
     }
 
-    if root.message != "": Rectangle {
+    if !root.showing-game: MenuBody {
+        items: root.games;
+        total: root.games.length;
+        selected: root.selected;
+        scroll: root.scroll;
+        breadcrumb: root.message == "" ? "> Games" : root.message;
+        real_frame: true;
+        buttons: ["Quit", "", "", "", "Play"];
+    }
+
+    if root.showing-game && root.message != "": Rectangle {
         width: 100%;
         height: 100%;
         background: black;

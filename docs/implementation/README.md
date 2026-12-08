@@ -19,11 +19,14 @@ Startup samples are buffered until audio is configured, and core timing changes
 update the audio rate and frame pacing. It restores SRAM before state and saves
 both on clean exit using the C++ host's `<ROM-stem>.srm` and `.state` naming.
 Each file is replaced atomically, but the pair is not a transaction. A save
-failure keeps the worker alive for retry or explicit exit without saving;
-forced termination does not save.
+failure keeps the worker alive for retry or an explicit return to the library
+without saving; forced termination does not save.
 
-The preview uses default display settings and a separate persistent save
-directory. It is not a replacement for the C++ application. See the
+The [game library](../../rust/flipctl-ui/src/library.rs) scans ROM directories
+recursively for `.cue`, `.chd`, `.pbp` and `.iso` images. The Games screen
+starts a selected title and returns to the list after a clean save. The preview
+uses default display settings and a separate persistent save directory. It is
+not a replacement for the C++ application. See the
 [preview instructions](../../README.md#experimental-rust-ui).
 
 ## FlipCTL Wayland app (C++)
