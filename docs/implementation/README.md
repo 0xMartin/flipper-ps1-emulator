@@ -5,6 +5,21 @@
 [Controls](../controls/README.md) ·
 [Examples](../examples/README.md)
 
+## FlipCTL Wayland app
+
+`FlipctlBackend` creates a 256×144 SDL window for FlipCTL's Wayland compositor,
+converts the 6-bit processed frame into 8-bit grayscale and receives the
+compositor's forwarded key events. A held PTT modifier exposes PS1 shoulder
+buttons and Select; focus loss clears all held keys. Back exits through the
+normal host lifecycle.
+
+The app manifest and `AppRun` are in `packaging/flipctl/`. ROM selection is
+kept outside the backend: the launcher accepts a path and currently defaults
+to MediEvil. The FlipCTL and simulator backends share SDL queued audio.
+FlipCTL handles screen transport; this backend does not speak to the RP2350.
+See [FlipCTL setup](../setup/README.md#flipctl-app-linux-arm64) and
+[controls](../controls/README.md#flipctl).
+
 ## Architecture
 
 The project is a CMake C++20 executable with a backend-independent emulation,
@@ -23,13 +38,13 @@ libretro core
 | [core/](../../src/core/) | Dynamic loading, minimal libretro ABI, callbacks, pacing and persistence |
 | [dsp/](../../src/dsp/) | Display processing, persistent display configuration and packed 6-bit transport buffer |
 | [input/](../../src/input/) | Virtual PS1 buttons, touch deadzone and stick/D-pad conversion |
-| [backend/](../../src/backend/) | Display/audio/input interfaces, SDL2 simulator and hardware scaffold |
+| [backend/](../../src/backend/) | FlipCTL display/audio/input, SDL2 simulator and hardware scaffold |
 | [tests/](../../tests/) | Pipeline/input tests, mock core and host integration tests |
 | [CMakeLists.txt](../../CMakeLists.txt) | Targets, SDL2 dependency, C++20 and test registration |
 
 The executable target is `flipperone-ps1-emulator`. Compilation uses
 `-Wall -Wextra -O2`. The host and DSP do not depend on a GUI or windowing system;
-the current executable nevertheless links SDL2 for the simulator.
+the current executable nevertheless links SDL2 for FlipCTL and the simulator.
 
 ## Libretro host
 
@@ -110,8 +125,8 @@ in order once the backend is configured. Buffering is limited to **1 MiB**;
 exceeding the limit produces an explicit error instead of dropping samples or
 guessing a sample rate. Both single-sample and batch callbacks use this path.
 
-During playback the simulator bounds audio latency by discarding an overgrown
-queue and logging the overrun.
+During playback the SDL audio backend bounds audio latency by discarding an
+overgrown queue and logging the overrun.
 
 ## Persistence and lifecycle
 
@@ -140,31 +155,6 @@ active core call returns. Forced termination and crashes do not save.
 [backend.h](../../src/backend/backend.h) defines `IDisplayBackend`,
 `IAudioBackend` and `IInputBackend`, combined by `Backend`.
 
-### SDL2 simulator
-
-[SimulatorBackend](../../src/backend/simulator_backend.cpp) provides:
-
-- 1024×576 image at 4× or 256×144 at 1×, with nearest-neighbor scaling and
-  an additional 18 logical pixels for the menu bar.
-- Mouse-accessible menu for scale, amber/monochrome palette, display settings
-  and exit. Saving display settings applies them without restarting.
-- Queued stereo PCM playback.
-- Keyboard buttons and relative mouse/trackpad input.
-
-### FlipCTL Wayland app
-
-`FlipctlBackend` creates a 256×144 SDL window for FlipCTL's
-headless Wayland compositor, converts the 6-bit processed frame into 8-bit
-grayscale and receives the compositor's forwarded key events. A held PTT
-modifier exposes PS1 shoulder buttons and Select; focus loss clears all held
-keys. Back exits through the normal host lifecycle. The app manifest and
-`AppRun` are in `packaging/flipctl/`. ROM selection is kept outside the backend:
-the launcher accepts a path and currently defaults to MediEvil.
-
-The simulator and FlipCTL share the SDL queued-audio implementation. Audio may
-be explicitly disabled for a headless preview with no sound device. FlipCTL
-handles the real screen transport; this backend does not speak to the RP2350.
-
 ### Flipper One direct-hardware scaffold
 
 [FlipperHardwareBackend](../../src/backend/flipper_hardware_backend.cpp)
@@ -183,7 +173,20 @@ configuration.
 
 ## Building and testing changes
 
-Install dependencies using the [setup guide](../setup/README.md), then run:
+On Apple Silicon with Docker, the FlipCTL build also runs the tests:
+
+```sh
+./build-flipctl-app.sh
+```
+
+See [FlipCTL setup](../setup/README.md#flipctl-app-linux-arm64) for
+prerequisites and installation.
+
+<details>
+<summary>Desktop development build (macOS / Linux)</summary>
+
+Install dependencies using the [setup guide](../setup/README.md#1-install-build-dependencies),
+then run:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -191,23 +194,25 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+</details>
+
 Available tests:
 
 | Test | Coverage |
 | --- | --- |
 | `pipeline_tests` | Pixel-format conversion (incl. RGB1555 top bit and 565/1555 equivalence), luminance weights, pitch, block and fractional box scaling, maximum core geometry, gamma/contrast/brightness/sharpen behavior and clamping, determinism, exact Bayer dither pattern and tile distribution, 6-bit pack round trip, input mapping, 8-way sectors, deadzone rescaling, button independence and rejection of invalid settings, frames, touches and buttons |
 | `host_tests` | Mock-core loading, environment contract (can-dupe, directories, options, unknown commands), duplicate-frame handling, input port isolation, startup/runtime audio order, persistence, restoration, `--no-restore`, stop-flag shutdown, lifecycle misuse (run before load, double load, second host) and rejection of missing cores/ROMs, corrupt state and mismatched SRAM without overwriting |
-| `simulator_smoke` | Complete executable with mock core and SDL dummy video/audio drivers |
-| `simulator_backend_tests` | Menu scale changes, palette selection, settings save/cancel and live pipeline update, and exit |
 | `flipctl_backend_tests` | FlipCTL button chords, key release, focus loss and clean Back exit |
 | `flipctl_smoke` | Full FlipCTL backend with the mock core and SDL dummy video |
+| `simulator_smoke` | Complete executable with mock core and SDL dummy video/audio drivers |
+| `simulator_backend_tests` | Menu scale changes, palette selection, settings save/cancel and live pipeline update, and exit |
 | `display_config_tests` | User config paths, default file creation/reload, partial profiles, comments, invalid settings and I/O failures |
 | `display_config_cli` | End-to-end creation, file loading, CLI priority without rewriting the profile, and invalid-config exit diagnostics |
 
-For host/audio changes, a targeted run is:
+For host/audio changes in the desktop build above, a targeted run is:
 
 ```sh
-ctest --test-dir build -R '^(host_tests|simulator_smoke)$' --output-on-failure
+ctest --test-dir build -R '^(host_tests|flipctl_smoke|flipctl_backend_tests|simulator_smoke)$' --output-on-failure
 ```
 
 Mock tests do not prove compatibility with commercial games, real BIOS files,
@@ -230,8 +235,25 @@ GitHub Actions workflows live in [.github/workflows/](../../.github/workflows/):
   repositories) it builds, tests and packages a single `linux-arm64` tarball —
   the Flipper One target platform — with a SHA-256 checksum, then creates a
   `v<version>` GitHub release with the artifact. The binary dynamically links
-  SDL2 and includes the simulator and FlipCTL backends. Direct hardware access
-  remains a scaffold.
+  SDL2 and includes the FlipCTL and simulator backends. The release workflow
+  does not create the FlipCTL AppImage; use `build-flipctl-app.sh` for that.
+  Direct hardware access remains a scaffold.
 
 Pull requests use the shared
 [pull request template](../../.github/pull_request_template.md).
+
+<details>
+<summary>Desktop SDL2 simulator backend</summary>
+
+### SDL2 simulator
+
+[SimulatorBackend](../../src/backend/simulator_backend.cpp) provides:
+
+- 1024×576 image at 4× or 256×144 at 1×, with nearest-neighbor scaling and
+  an additional 18 logical pixels for the menu bar.
+- Mouse-accessible menu for scale, amber/monochrome palette, display settings
+  and exit. Saving display settings applies them without restarting.
+- Queued stereo PCM playback.
+- Keyboard buttons and relative mouse/trackpad input.
+
+</details>

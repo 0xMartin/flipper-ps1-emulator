@@ -5,6 +5,24 @@
 [Controls](../controls/README.md) ·
 [Implementation](../implementation/README.md)
 
+## FlipCTL preview
+
+MediEvil reached its title screen and new-game sequence through FlipCTL on
+Debian ARM64 in Docker Desktop on Apple Silicon, using PCSX-ReARMed
+`r26l-178-g7392607` and the default display tuning. Start and Cross were tested
+through the browser; this does not establish full gameplay, sound, performance,
+or physical-device compatibility. See [FlipCTL setup](../setup/README.md#flipctl-app-linux-arm64)
+and [controls](../controls/README.md#flipctl).
+
+## Physical Flipper One tests
+
+No physical hardware test images are available yet. This section is reserved
+for real display photographs and test results. The direct hardware backend is
+currently a nonfunctional scaffold.
+
+<details>
+<summary>Desktop SDL2 simulator screenshots</summary>
+
 ## SDL2 simulator
 
 These are simulator screenshots, not photographs of a physical Flipper One.
@@ -15,23 +33,12 @@ the desktop simulator.
 | --- | --- | --- |
 | ![Flipper One desktop simulator screenshot 1](../img/img-1.png) | ![Flipper One desktop simulator screenshot 2](../img/img-2.png) | ![Flipper One desktop simulator screenshot 3](../img/img-3.png) |
 
-See the [setup guide](../setup/README.md) to reproduce a simulator run.
+See the [desktop setup](../setup/README.md#1-install-build-dependencies) to
+reproduce a simulator run.
 Screenshots alone do not establish performance, complete gameplay compatibility
 or physical display quality.
 
-## Physical Flipper One tests
-
-No physical hardware test images are available yet. This section is reserved
-for real display photographs and test results. The direct hardware backend is
-currently a nonfunctional scaffold.
-
-## FlipCTL preview
-
-MediEvil reached its title screen and new-game sequence through FlipCTL on
-Debian ARM64 in Docker Desktop on Apple Silicon, using PCSX-ReARMed
-`r26l-178-g7392607` and the default display tuning. Start and Cross were tested
-through the browser; this does not establish full gameplay, sound, performance,
-or physical-device compatibility.
+</details>
 
 ## Adding new images
 

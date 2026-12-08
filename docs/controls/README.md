@@ -29,6 +29,9 @@ been tested. In the browser, enable **Show controls** to see key labels.
 Hold PTT while pressing the other button. Power is reserved. The touchpad and
 analog sticks are not mapped. Focus loss releases held buttons.
 
+<details>
+<summary>Desktop simulator controls (macOS / Linux, SDL2)</summary>
+
 ## Simulator (macOS / Linux, SDL2)
 
 The simulator maps the keyboard and mouse/trackpad to a virtual PS1 controller.
@@ -94,3 +97,5 @@ Closing the window, Ctrl-C/SIGINT or SIGTERM also triggers a clean exit; see
 
 These bindings are a desktop approximation for development. They are not a
 confirmed mapping for the final hardware.
+
+</details>
