@@ -11,6 +11,9 @@ pub struct Buttons {
 
 impl Buttons {
     /// Updates one physical key's held state and remembers newly pressed buttons.
+    ///
+    /// `key` is the physical FlipCTL key, and `down` is true on press and false
+    /// on release.
     pub fn update(&mut self, key: Key, down: bool) {
         let previous = self.joypad();
         let bit = match key {

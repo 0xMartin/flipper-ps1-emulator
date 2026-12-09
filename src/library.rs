@@ -67,7 +67,9 @@ pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
                 .and_then(|stem| stem_counts.get(stem))
                 .is_some_and(|count| *count == 1);
             let title_key = normalized_title(&display_stem(&path));
-            let title_is_unique = title_counts.get(&title_key).is_some_and(|count| *count == 1);
+            let title_is_unique = title_counts
+                .get(&title_key)
+                .is_some_and(|count| *count == 1);
             let title = game_title(relative, title_is_unique);
             let title = if title_is_unique
                 || qualified_title_counts

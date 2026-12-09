@@ -14,25 +14,36 @@ use std::time::{Duration, Instant};
 
 /// Paths and save-layout settings required to start an emulation worker.
 pub struct Paths {
+    /// Shared library containing the libretro core.
     pub core: PathBuf,
+    /// Game image or cue sheet to load.
     pub rom: PathBuf,
+    /// Root of the game library, used to derive isolated save paths.
     pub roms: PathBuf,
+    /// Directory containing BIOS and core system data.
     pub system: PathBuf,
+    /// Directory where save files are stored.
     pub saves: PathBuf,
+    /// Whether the ROM stem is unique in the scanned game library.
     pub save_name_is_unique: bool,
 }
 
 #[derive(Default)]
 /// Latest data and status published by the emulation worker.
 pub struct Update {
+    /// Most recently rendered 256×144 grayscale frame.
     pub frame: Option<Vec<u8>>,
+    /// Most recently published lifecycle or save status.
     pub status: Option<Status>,
 }
 
-/// Terminal status changes emitted by the emulation worker.
+/// Lifecycle and save status changes emitted by the emulation worker.
 pub enum Status {
+    /// The worker stopped because a core or runtime operation failed.
     Error(String),
+    /// Saving failed and can be retried or discarded.
     SaveFailed(String),
+    /// The worker persisted the current game state.
     Saved,
 }
 
@@ -44,6 +55,7 @@ enum Command {
 
 /// Background libretro host connected to the UI through shared state and channels.
 pub struct Game {
+    /// Shared input state that the UI updates while the game is running.
     pub buttons: Arc<Mutex<Buttons>>,
     updates: Arc<Mutex<Update>>,
     stop: Arc<AtomicBool>,
@@ -56,6 +68,7 @@ impl Game {
     ///
     /// Loading failures are reported by the worker as status updates or during
     /// startup if the worker thread itself cannot be created.
+    /// `paths` supplies the core, game, system, and save locations.
     pub fn start(paths: Paths) -> Result<Self, String> {
         let buttons = Arc::new(Mutex::new(Buttons::default()));
         let updates = Arc::new(Mutex::new(Update::default()));
@@ -135,6 +148,10 @@ impl Drop for Game {
 }
 
 /// Runs the core, audio, display, restore, and save lifecycle in a worker thread.
+///
+/// `paths` configures the game, `buttons` supplies controller state, `updates`
+/// receives frames and status, `stop` requests shutdown, and `commands` carries
+/// save retry or discard requests from the UI.
 fn run(
     paths: Paths,
     buttons: &Mutex<Buttons>,

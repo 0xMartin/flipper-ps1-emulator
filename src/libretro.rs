@@ -55,7 +55,9 @@ struct Geometry {
 #[derive(Debug, Default, Clone, Copy)]
 /// Frame rate and audio sample rate reported or updated by a core.
 pub struct Timing {
+    /// Frames produced per second.
     pub fps: f64,
+    /// Interleaved audio sample rate in samples per second.
     pub sample_rate: f64,
 }
 
@@ -86,19 +88,28 @@ struct Variable {
 #[derive(Debug)]
 /// One captured video frame copied out of a libretro callback.
 pub struct Frame {
+    /// Pixel bytes copied from the core callback.
     pub pixels: Vec<u8>,
+    /// Visible frame width in pixels.
     pub width: u32,
+    /// Visible frame height in pixels.
     pub height: u32,
+    /// Byte distance between the starts of consecutive rows.
     pub pitch: usize,
+    /// Libretro pixel-format identifier used by the display decoder.
     pub format: u32,
 }
 
 #[derive(Debug)]
 /// Per-frame video, audio, shutdown, and timing updates.
 pub struct FrameResult {
+    /// New video frame, if the core produced one.
     pub video: Option<Frame>,
+    /// Interleaved stereo PCM samples from this frame.
     pub audio: Vec<i16>,
+    /// Whether the core requested host shutdown.
     pub shutdown: bool,
+    /// Updated core timing, if it changed.
     pub timing: Option<Timing>,
 }
 
@@ -117,6 +128,9 @@ struct Callbacks {
 }
 
 /// Runs a callback against shared core state, or returns `fallback` on lock failure.
+///
+/// `fallback` is the value returned if the lock is poisoned; `f` receives the
+/// mutable callback state while the mutex is held.
 fn with_callbacks<T>(fallback: T, f: impl FnOnce(&mut Callbacks) -> T) -> T {
     match CALLBACKS.lock() {
         Ok(mut guard) => match guard.as_mut() {
@@ -131,6 +145,9 @@ fn with_callbacks<T>(fallback: T, f: impl FnOnce(&mut Callbacks) -> T) -> T {
 }
 
 /// Handles libretro environment commands and records supported host capabilities.
+///
+/// `command` selects the requested environment operation, and `data` points to
+/// its command-specific input or output structure.
 unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
     with_callbacks(false, |state| match command {
         7 => {
@@ -242,6 +259,9 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
 }
 
 /// Copies a core video buffer into shared callback state.
+///
+/// `data` points to pixel bytes, `width` and `height` describe the frame, and
+/// `pitch` is the byte stride between rows.
 unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: usize) {
     if data.is_null() {
         return;
@@ -272,13 +292,18 @@ unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: 
     });
 }
 
-/// Forward one stereo sample pair to the callback audio batch handler.
+/// Forwards one stereo sample pair to shared callback audio state.
+///
+/// `left` and `right` are the signed 16-bit samples for one audio frame.
 unsafe extern "C" fn audio(left: i16, right: i16) {
     let samples = [left, right];
     unsafe { audio_batch(samples.as_ptr(), 1) };
 }
 
 /// Appends interleaved i16 stereo frames to shared callback audio state.
+///
+/// `data` points to `frames` pairs of samples. The return value is the number
+/// of frames accepted by the host.
 unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
     with_callbacks(0, |state| {
         if frames == 0 {
@@ -300,6 +325,9 @@ unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
 unsafe extern "C" fn input_poll() {}
 
 /// Returns the stored joypad bit for a standard libretro digital controller.
+///
+/// `port`, `device`, and `index` identify the queried controller input; `id`
+/// is the libretro button number. Unsupported inputs return zero.
 unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     with_callbacks(0, |state| {
         if port == 0 && device == 1 && index == 0 && id < 16 && state.buttons & (1 << id) != 0 {
@@ -347,7 +375,9 @@ pub struct Core {
     _rom: CString,
     initialized: bool,
     loaded: bool,
+    /// Current core frame rate.
     pub fps: f64,
+    /// Current core audio sample rate.
     pub sample_rate: f64,
     _not_send: PhantomData<Rc<()>>,
     _reservation: Reservation,
@@ -364,6 +394,8 @@ impl Core {
     ///
     /// Requires an existing regular ROM and existing system/save directories.
     /// Returns an error for invalid libraries, metadata, or callback setup.
+    /// `core` is the shared-library path, `rom` is the game image, `system` is
+    /// the BIOS/configuration directory, and `saves` is the save directory.
     pub fn load(core: &Path, rom: &Path, system: &Path, saves: &Path) -> Result<Self, String> {
         if !rom.is_file() {
             return Err(format!("ROM is not a regular file: {}", rom.display()));
@@ -554,6 +586,7 @@ impl Core {
     /// Restores SRAM and serialized state from validated save files.
     ///
     /// Missing save files leave the corresponding core state unchanged.
+    /// `paths` identifies the SRAM and serialized-state files to read.
     pub fn restore(&mut self, paths: &SavePaths) -> Result<(), String> {
         let sram_size = unsafe { (self.functions.memory_size)(0) };
         let state_size = unsafe { (self.functions.serialize_size)() };
@@ -579,6 +612,7 @@ impl Core {
     /// Persists core SRAM and serialized state atomically.
     ///
     /// Save components are omitted when the core reports a zero-size buffer.
+    /// `paths` identifies the destination SRAM and serialized-state files.
     pub fn persist(&mut self, paths: &SavePaths) -> Result<(), String> {
         self.check_error()?;
         let sram_size = unsafe { (self.functions.memory_size)(0) };
@@ -617,6 +651,8 @@ impl Core {
 }
 
 /// Checks that libretro timing values are finite and within host-supported bounds.
+///
+/// `timing` is the frame-rate and sample-rate pair reported by the core.
 fn valid_timing(timing: Timing) -> bool {
     timing.fps.is_finite()
         && timing.fps > 0.0

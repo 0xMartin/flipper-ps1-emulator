@@ -6,12 +6,16 @@ pub const WIDTH: usize = 256;
 pub const HEIGHT: usize = 144;
 const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
-#[derive(Clone, Copy)]
 /// Tone and sharpening controls for the display pipeline.
+#[derive(Clone, Copy)]
 pub struct Settings {
+    /// Exponent used to adjust the input luminance curve.
     pub gamma: f32,
+    /// Contrast multiplier centered around mid-gray.
     pub contrast: f32,
+    /// Luminance offset added after contrast adjustment.
     pub brightness: f32,
+    /// Strength of the unsharp mask applied before quantization.
     pub sharpen: f32,
 }
 
@@ -34,6 +38,8 @@ pub struct Pipeline {
 
 impl Pipeline {
     /// Validates and constructs a display pipeline with `settings`.
+    ///
+    /// `settings` contains gamma, contrast, brightness, and sharpening controls.
     pub fn new(settings: Settings) -> Result<Self, String> {
         if !settings.gamma.is_finite()
             || settings.gamma <= 0.0
@@ -51,7 +57,8 @@ impl Pipeline {
     /// Resamples `frame`, applies tone and sharpening adjustments, and dithers to 6-bit levels.
     ///
     /// Supports the 16-bit and 32-bit RGB formats used by this host. Invalid
-    /// dimensions or unsupported formats return an error.
+    /// dimensions or unsupported formats return an error. `frame` is one copied
+    /// video frame received from the libretro core.
     pub fn process(&self, frame: &Frame) -> Result<Vec<u8>, String> {
         let sw = frame.width as usize;
         let sh = frame.height as usize;

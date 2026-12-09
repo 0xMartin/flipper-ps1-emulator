@@ -70,31 +70,43 @@ pub extern "C" fn retro_api_version() -> u32 {
 }
 #[no_mangle]
 /// Stores the libretro environment callback.
+///
+/// `cb` is invoked by the mock when it queries frontend capabilities.
 pub unsafe extern "C" fn retro_set_environment(cb: Environment) {
     ENV = Some(cb);
 }
 #[no_mangle]
 /// Stores the libretro video callback.
+///
+/// `cb` receives video frames produced by the mock.
 pub unsafe extern "C" fn retro_set_video_refresh(cb: Video) {
     VIDEO = Some(cb);
 }
 #[no_mangle]
-/// Stores the libretro mono audio callback.
+/// Stores the libretro stereo sample callback.
+///
+/// `cb` receives individual audio samples from the mock.
 pub unsafe extern "C" fn retro_set_audio_sample(cb: Audio) {
     AUDIO = Some(cb);
 }
 #[no_mangle]
 /// Stores the libretro audio batch callback.
+///
+/// `cb` receives interleaved audio samples from the mock.
 pub unsafe extern "C" fn retro_set_audio_sample_batch(cb: AudioBatch) {
     BATCH = Some(cb);
 }
 #[no_mangle]
 /// Stores the libretro input polling callback.
+///
+/// `cb` lets the mock request an input-state refresh.
 pub unsafe extern "C" fn retro_set_input_poll(cb: InputPoll) {
     POLL = Some(cb);
 }
 #[no_mangle]
 /// Stores the libretro input-state callback.
+///
+/// `cb` provides the current state of a requested controller input.
 pub unsafe extern "C" fn retro_set_input_state(cb: InputState) {
     INPUT = Some(cb);
 }
@@ -121,6 +133,8 @@ pub unsafe extern "C" fn retro_init() {
 pub extern "C" fn retro_deinit() {}
 #[no_mangle]
 /// Writes mock system metadata to `info`.
+///
+/// `info` is the output structure supplied by the libretro host.
 pub unsafe extern "C" fn retro_get_system_info(info: *mut SystemInfo) {
     *info = SystemInfo {
         name: c"Mock".as_ptr(),
@@ -132,6 +146,8 @@ pub unsafe extern "C" fn retro_get_system_info(info: *mut SystemInfo) {
 }
 #[no_mangle]
 /// Writes mock geometry and timing information to `info`.
+///
+/// `info` is the output structure supplied by the libretro host.
 pub unsafe extern "C" fn retro_get_system_av_info(info: *mut AvInfo) {
     *info = AvInfo {
         geometry: Geometry {
@@ -149,6 +165,8 @@ pub unsafe extern "C" fn retro_get_system_av_info(info: *mut AvInfo) {
 }
 #[no_mangle]
 /// Validates the loaded ROM and exercises supported libretro environment commands.
+///
+/// `game` contains the ROM path and in-memory content supplied by the host.
 pub unsafe extern "C" fn retro_load_game(game: *const GameInfo) -> bool {
     let env = ENV.unwrap();
     let mut format: u32 = 1;
@@ -211,6 +229,8 @@ pub extern "C" fn retro_serialize_size() -> usize {
 }
 #[no_mangle]
 /// Copies the mock run count into a four-byte serialized-state buffer.
+///
+/// `data` is the destination buffer, and `size` must equal four bytes.
 pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool {
     if size != 4 {
         return false;
@@ -220,6 +240,8 @@ pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool
 }
 #[no_mangle]
 /// Restores the mock run count from a four-byte serialized-state buffer.
+///
+/// `data` is the serialized input, and `size` must equal four bytes.
 pub unsafe extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> bool {
     if size != 4 {
         return false;
@@ -229,6 +251,8 @@ pub unsafe extern "C" fn retro_unserialize(data: *const c_void, size: usize) -> 
 }
 #[no_mangle]
 /// Returns a pointer to mock SRAM for supported memory IDs.
+///
+/// `id` is the libretro memory region identifier; only save RAM (zero) exists.
 pub extern "C" fn retro_get_memory_data(id: u32) -> *mut c_void {
     if id == 0 {
         ptr::addr_of_mut!(SRAM).cast()
@@ -238,6 +262,8 @@ pub extern "C" fn retro_get_memory_data(id: u32) -> *mut c_void {
 }
 #[no_mangle]
 /// Reports the mock SRAM size for supported memory IDs.
+///
+/// `id` is the libretro memory region identifier; unsupported IDs have size zero.
 pub extern "C" fn retro_get_memory_size(id: u32) -> usize {
     if id == 0 {
         4

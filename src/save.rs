@@ -10,7 +10,9 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 /// Paths to an emulator's SRAM and serialized-state save files.
 pub struct SavePaths {
+    /// Battery-backed RAM or memory-card save file.
     pub sram: PathBuf,
+    /// Serialized emulator-state file.
     pub state: PathBuf,
 }
 
@@ -18,7 +20,11 @@ impl SavePaths {
     /// Derives save paths from the ROM and save directory layout.
     ///
     /// Unique names use the ROM stem; duplicate names preserve relative ROM
-    /// directories. An ROM outside `roms_directory` is rejected.
+    /// directories. A ROM outside `roms_directory` is rejected.
+    ///
+    /// `rom` is the selected image, `roms_directory` is the library root,
+    /// `directory` is the save root, and `save_name_is_unique` controls whether
+    /// the legacy stem-only naming scheme is safe to use.
     pub fn new(
         rom: &Path,
         roms_directory: &Path,
@@ -52,6 +58,7 @@ impl SavePaths {
 /// Reads an optional save only when it exists and has the exact expected size.
 ///
 /// Missing files return `None`; malformed or inaccessible files return an error.
+/// `path` is the save file to read, and `expected_size` is the required byte count.
 pub fn read_optional(path: &Path, expected_size: usize) -> Result<Option<Vec<u8>>, String> {
     let mut file = match fs::File::open(path) {
         Ok(file) => file,
@@ -77,6 +84,7 @@ pub fn read_optional(path: &Path, expected_size: usize) -> Result<Option<Vec<u8>
 ///
 /// The parent directory is created as needed. Temporary files are cleaned up
 /// after a failed write or rename.
+/// `path` is the destination file, and `data` is the complete save payload.
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| {

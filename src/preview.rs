@@ -24,9 +24,13 @@ enum Phase {
 
 /// Top-level paths used to scan and launch the game library.
 pub struct Paths {
+    /// Shared library containing the libretro core.
     pub core: PathBuf,
+    /// Directory recursively scanned for supported game images.
     pub roms: PathBuf,
+    /// Directory containing BIOS and core system data.
     pub system: PathBuf,
+    /// Directory where game save files are stored.
     pub saves: PathBuf,
 }
 
@@ -41,6 +45,8 @@ struct State {
 }
 
 /// Creates the Slint window, wires input and polling, and runs the preview loop.
+///
+/// `paths` supplies the emulator core, ROM library, BIOS, and save directories.
 pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     let games = scan_games(&paths.roms).map_err(std::io::Error::other)?;
     let selected = 0;
@@ -129,6 +135,9 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Routes library navigation or forwards key state to a running game.
+///
+/// `window` is the active view, `state` is the mutable UI/game state, `key` is
+/// the translated FlipCTL key, and `down` distinguishes presses from releases.
 fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: bool) {
     let mut state = state.borrow_mut();
     if state.game.is_none() {
@@ -194,6 +203,9 @@ fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: b
 }
 
 /// Starts the currently selected library entry in the game worker.
+///
+/// `window` receives startup feedback, and `state` supplies the selected game
+/// and configured paths.
 fn launch_selected(window: &GameWindow, state: &mut State) {
     let Some(entry) = state.games.get(state.selected) else {
         return;
@@ -229,6 +241,8 @@ fn launch_selected(window: &GameWindow, state: &mut State) {
 }
 
 /// Stops emulation and transitions the UI to the saving state.
+///
+/// `window` displays progress, and `state` owns the running game.
 fn request_save(window: &GameWindow, state: &mut State) {
     if let Some(game) = state.game.as_ref() {
         game.request_stop();
@@ -239,6 +253,9 @@ fn request_save(window: &GameWindow, state: &mut State) {
 }
 
 /// Handles window close requests and return-to-library behavior.
+///
+/// `window` is kept open while a running game is saved; `state` tracks the
+/// close-after-save transition.
 fn close_or_quit(window: &GameWindow, state: &Rc<RefCell<State>>) {
     let mut state = state.borrow_mut();
     if state.game.is_some() {
@@ -266,6 +283,8 @@ fn close_or_quit(window: &GameWindow, state: &Rc<RefCell<State>>) {
 }
 
 /// Copies the latest game frame and status into the Slint window.
+///
+/// `window` receives the display update, and `state` provides the active game.
 fn poll_game(window: &GameWindow, state: &Rc<RefCell<State>>) {
     let mut state = state.borrow_mut();
     let Some(game) = state.game.as_ref() else {
@@ -308,6 +327,9 @@ fn poll_game(window: &GameWindow, state: &Rc<RefCell<State>>) {
 }
 
 /// Releases the active game and restores the library view with a message.
+///
+/// `window` is the view to restore, `state` owns the game and library entries,
+/// and `message` is shown to the user.
 fn return_to_library(window: &GameWindow, state: &mut State, message: &str) {
     state.game.take();
     state.phase = Phase::Running;
@@ -322,6 +344,8 @@ fn return_to_library(window: &GameWindow, state: &mut State, message: &str) {
 }
 
 /// Updates the library's selected row and scrolling position.
+///
+/// `window` receives the selection, and `state` provides the selected index.
 fn update_selection(window: &GameWindow, state: &State) {
     window.set_selected(if state.games.is_empty() {
         -1
@@ -332,6 +356,8 @@ fn update_selection(window: &GameWindow, state: &State) {
 }
 
 /// Returns a stable four-row-overscroll offset for a selected library index.
+///
+/// `selected` is the zero-based row index.
 fn scroll_for(selected: usize) -> i32 {
     selected.saturating_sub(4) as i32
 }
@@ -350,6 +376,8 @@ fn blank_frame() -> Image {
 }
 
 /// Converts a 6-bit grayscale level buffer into an RGB Slint image.
+///
+/// `levels` must contain one 0–63 intensity value for each display pixel.
 fn image(levels: &[u8]) -> Image {
     let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(WIDTH as u32, HEIGHT as u32);
     for (pixel, &level) in buffer.make_mut_slice().iter_mut().zip(levels) {
