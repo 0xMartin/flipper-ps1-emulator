@@ -308,6 +308,11 @@ impl Buttons {
         value
     }
 
+    /// Returns currently held libretro controls without consuming pending taps.
+    pub fn pressed(&self) -> u16 {
+        self.joypad()
+    }
+
     /// Clears held and pending button state.
     pub fn clear(&mut self) {
         self.held = 0;
