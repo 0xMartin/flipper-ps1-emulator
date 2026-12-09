@@ -7,6 +7,11 @@ core=${PS1_CORE:-"$root/build/cores/pcsx_rearmed_libretro.so"}
 roms=${PS1_ROMS_DIR:-"$root/roms"}
 system=${PS1_SYSTEM_DIR:-"$root/system"}
 
+if docker container inspect "$name" >/dev/null 2>&1 &&
+    [[ "$(docker container inspect --format '{{.State.Running}}' "$name")" == true ]]; then
+    echo "Save progress with Back before running this script; the emulator will stop after the build."
+fi
+
 "$root/scripts/build.sh"
 
 if ! docker image inspect flipper-os-local:latest >/dev/null 2>&1; then
@@ -29,12 +34,6 @@ done
 if docker container inspect "$name" >/dev/null 2>&1; then
     running=$(docker container inspect --format '{{.State.Running}}' "$name")
     if [[ "$running" == true ]]; then
-        if [[ ! -t 0 ]]; then
-            echo "Container $name is running; rerun interactively to save and restart it safely." >&2
-            exit 1
-        fi
-        printf 'Build complete. In the game, press Back and wait for the game page to reappear and save. Press Enter here to restart, or Ctrl-C to cancel: '
-        IFS= read -r _
         docker stop "$name" >/dev/null
     else
         docker rm "$name" >/dev/null

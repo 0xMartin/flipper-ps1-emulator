@@ -53,12 +53,13 @@ the browser.
 
 ### Deploy code changes
 
-Run `./scripts/redeploy-emulator.sh` after changing code. It builds and tests
-the AppImage, then pauses if the emulator container is running. In the game,
-press **Back**, wait for the game page to reappear and progress to save, then
-press Enter in the terminal. The script stops the old container and launches
-the new build. If saving fails, follow the on-screen retry instructions before
-continuing. Finally, reload http://localhost:18899/ and select the game.
+If the emulator is running, first press **Back** in the game and wait for the
+game page to reappear and progress to save. Then run
+`./scripts/redeploy-emulator.sh`. It builds and tests the AppImage, stops the
+old container automatically without an Enter prompt, and launches the new
+build. If saving fails, do not run the script until the on-screen retry
+instructions have been followed. Finally, reload http://localhost:18899/ and
+select the game.
 
 The rebuild does not touch the running container or its saves, and restarting
 keeps saves in `saves/flipper-ps1/`. If `FLIPPER_CONTAINER` or `FLIPPER_PORT`

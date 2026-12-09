@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <rect x="4" y="12" width="56" height="40" rx="8" fill="#222"/>
-  <path d="M17 24v16M9 32h16M42 28h1M50 36h1" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;">
+    <g transform="matrix(1.142857,0,0,1.15,-4.571429,-4.8)">
+        <path d="M53,12C56.863,12 60,15.117 60,18.957L60,45.043C60,48.883 56.863,52 53,52L11,52C7.137,52 4,48.883 4,45.043L4,18.957C4,15.117 7.137,12 11,12L53,12Z" style="fill:rgb(34,34,34);"/>
+    </g>
+    <g transform="matrix(1.142857,0,0,1.15,-0.142857,-4.8)">
+        <path d="M17,22L17,42M7,32L27,32" style="fill:none;fill-rule:nonzero;stroke:white;stroke-width:8px;"/>
+    </g>
+    <g transform="matrix(1.426797,0,0,1.435714,-15.625555,-13.239286)">
+        <circle cx="43" cy="27" r="3.5" style="fill:white;"/>
+    </g>
+    <g transform="matrix(1.426797,0,0,1.435714,-17.052351,-14.646429)">
+        <circle cx="51" cy="37" r="3.5" style="fill:white;"/>
+    </g>
 </svg>
