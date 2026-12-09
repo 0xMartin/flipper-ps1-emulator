@@ -87,6 +87,21 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         close_after_save: false,
     };
 
+    state.page = Page::Library;
+    refresh_menu(&window, &mut state);
+    assert_eq!(
+        window.get_breadcrumb().as_str(),
+        format!("Flipper PS1 - v{}", env!("CARGO_PKG_VERSION"))
+    );
+    state.notice = Some("Test notice".into());
+    refresh_menu(&window, &mut state);
+    assert_eq!(window.get_breadcrumb().as_str(), "> Test notice");
+    state.notice = None;
+    state.page = Page::Detail;
+    refresh_menu(&window, &mut state);
+    assert_eq!(window.get_breadcrumb().as_str(), "> Game");
+    state.page = Page::Input;
+
     handle_menu_key(&window, &mut state, Key::View);
     assert!(state.page == Page::ConfirmInputReset);
     handle_menu_key(&window, &mut state, Key::Ok);
