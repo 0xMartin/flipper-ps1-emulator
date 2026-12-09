@@ -46,6 +46,11 @@ requires a second confirmation. Per-game settings and play
 history are stored under the hidden `.profiles/` directory inside the save
 directory.
 
+The input editor labels PS1 face buttons according to their PCSX-ReARMed
+libretro mapping: Cross (B), Square (Y), Circle (A), and Triangle (X). Older
+versions mislabeled Square, Circle, and Triangle. Existing profiles keep their
+actual bindings, so adjust them in the editor if their intended labels differed.
+
 ```sh
 ./scripts/build.sh         # tests and builds the ARM64 AppImage
 ./scripts/run-emulator.sh  # starts FlipCTL and opens Flipper PS1
