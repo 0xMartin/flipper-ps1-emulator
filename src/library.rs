@@ -1,5 +1,6 @@
 //! Discovers supported PlayStation images in the configured ROM directory.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,7 @@ const SUPPORTED_EXTENSIONS: &[&str] = &["cue", "chd", "pbp", "iso"];
 pub struct GameEntry {
     pub path: PathBuf,
     pub title: String,
+    pub save_name_is_unique: bool,
 }
 
 pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
@@ -24,15 +26,27 @@ pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
             .cmp(&right.to_string_lossy().to_lowercase())
     });
 
+    let mut stem_counts = HashMap::new();
+    for path in &paths {
+        if let Some(stem) = path.file_stem() {
+            *stem_counts.entry(stem.to_os_string()).or_insert(0usize) += 1;
+        }
+    }
+
     paths
         .into_iter()
         .map(|path| {
             let relative = path
                 .strip_prefix(root)
                 .map_err(|error| format!("cannot display {}: {error}", path.display()))?;
+            let save_name_is_unique = path
+                .file_stem()
+                .and_then(|stem| stem_counts.get(stem))
+                .is_some_and(|count| *count == 1);
             Ok(GameEntry {
                 title: game_title(relative),
                 path,
+                save_name_is_unique,
             })
         })
         .collect()
@@ -136,8 +150,22 @@ mod tests {
         assert_eq!(games.len(), 2);
         assert_eq!(games[0].title, "MediEvil");
         assert_eq!(games[1].title, "Other / Disc");
+        assert!(games.iter().all(|game| game.save_name_is_unique));
         assert!(games[0].path.ends_with("MediEvil/MediEvil.cue"));
         assert!(games[1].path.ends_with("Other/Disc.PBP"));
+    }
+
+    #[test]
+    fn marks_duplicate_rom_stems_as_not_unique_for_legacy_saves() {
+        let root = TestDirectory::new();
+        fs::create_dir_all(root.0.join("First")).unwrap();
+        fs::create_dir_all(root.0.join("Second")).unwrap();
+        fs::write(root.0.join("First/Disc.cue"), []).unwrap();
+        fs::write(root.0.join("Second/Disc.chd"), []).unwrap();
+
+        let games = scan_games(&root.0).unwrap();
+        assert_eq!(games.len(), 2);
+        assert!(games.iter().all(|game| !game.save_name_is_unique));
     }
 
     #[test]

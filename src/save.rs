@@ -14,16 +14,32 @@ pub struct SavePaths {
 }
 
 impl SavePaths {
-    pub fn new(rom: &Path, directory: &Path) -> Result<Self, String> {
-        let stem = rom.file_stem().ok_or("ROM has no filename")?;
-        let path = |extension: &str| {
-            let mut name = OsString::from(stem);
+    pub fn new(
+        rom: &Path,
+        roms_directory: &Path,
+        directory: &Path,
+        save_name_is_unique: bool,
+    ) -> Result<Self, String> {
+        let relative_rom = rom
+            .strip_prefix(roms_directory)
+            .map_err(|error| format!("ROM is outside its library directory: {error}"))?;
+        let path = |extension: &str| -> Result<PathBuf, String> {
+            let mut name = if save_name_is_unique {
+                OsString::from(rom.file_stem().ok_or("ROM has no filename")?)
+            } else {
+                OsString::from(relative_rom.file_name().ok_or("ROM has no filename")?)
+            };
             name.push(extension);
-            directory.join(name)
+            let parent = if save_name_is_unique {
+                directory.to_path_buf()
+            } else {
+                directory.join(relative_rom.parent().unwrap_or_else(|| Path::new("")))
+            };
+            Ok(parent.join(name))
         };
         Ok(Self {
-            sram: path(".srm"),
-            state: path(".state"),
+            sram: path(".srm")?,
+            state: path(".state")?,
         })
     }
 }
@@ -50,6 +66,11 @@ pub fn read_optional(path: &Path, expected_size: usize) -> Result<Option<Vec<u8>
 }
 
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| {
+            format!("cannot create save directory {}: {error}", parent.display())
+        })?;
+    }
     let name = path.file_name().ok_or("save path has no filename")?;
     for _ in 0..64 {
         let mut temp_name = OsString::from(name);
@@ -78,4 +99,73 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
         "cannot create a unique temporary file for {}",
         path.display()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDirectory(PathBuf);
+
+    impl TestDirectory {
+        fn new() -> Self {
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock is after Unix epoch")
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "flipctl-save-test-{}-{nonce}-{}",
+                std::process::id(),
+                NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir_all(&path).expect("create test directory");
+            Self(path)
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            if let Err(error) = fs::remove_dir_all(&self.0) {
+                eprintln!("cannot remove test directory {}: {error}", self.0.display());
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_legacy_save_paths_for_unique_rom_names() {
+        let root = TestDirectory::new();
+        let roms = root.0.join("roms");
+        let saves = root.0.join("saves");
+        fs::create_dir_all(roms.join("Game")).unwrap();
+        let rom = roms.join("Game/Disc.cue");
+
+        let paths = SavePaths::new(&rom, &roms, &saves, true).unwrap();
+        assert_eq!(paths.sram, saves.join("Disc.srm"));
+        assert_eq!(paths.state, saves.join("Disc.state"));
+    }
+
+    #[test]
+    fn isolates_duplicate_names_by_relative_rom_path_and_writes_nested_saves() {
+        let root = TestDirectory::new();
+        let roms = root.0.join("roms");
+        let saves = root.0.join("saves");
+        fs::create_dir_all(roms.join("First")).unwrap();
+        fs::create_dir_all(roms.join("Second")).unwrap();
+        let first = SavePaths::new(&roms.join("First/Disc.cue"), &roms, &saves, false).unwrap();
+        let second = SavePaths::new(&roms.join("Second/Disc.cue"), &roms, &saves, false).unwrap();
+        let variant = SavePaths::new(&roms.join("First/Disc.chd"), &roms, &saves, false).unwrap();
+
+        assert_ne!(first.sram, second.sram);
+        assert_ne!(first.sram, variant.sram);
+        assert_eq!(first.sram, saves.join("First/Disc.cue.srm"));
+        assert_eq!(second.sram, saves.join("Second/Disc.cue.srm"));
+        assert_eq!(variant.sram, saves.join("First/Disc.chd.srm"));
+        write_atomic(&first.sram, &[1, 2, 3]).unwrap();
+        assert_eq!(fs::read(&first.sram).unwrap(), [1, 2, 3]);
+        assert!(!saves.join("Disc.srm").exists());
+    }
 }

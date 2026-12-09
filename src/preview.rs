@@ -195,15 +195,25 @@ fn launch_selected(window: &GameWindow, state: &mut State) {
     let paths = GamePaths {
         core: state.paths.core.clone(),
         rom: entry.path.clone(),
+        roms: state.paths.roms.clone(),
         system: state.paths.system.clone(),
         saves: state.paths.saves.clone(),
+        save_name_is_unique: entry.save_name_is_unique,
     };
     match Game::start(paths) {
         Ok(game) => {
             state.game = Some(game);
             state.phase = Phase::Running;
             window.set_showing_game(true);
-            window.set_message(format!("Starting {}...", entry.title).into());
+            let message = if entry.save_name_is_unique {
+                format!("Starting {}...", entry.title)
+            } else {
+                format!(
+                    "Starting {} with a separate save slot for its duplicate filename...",
+                    entry.title
+                )
+            };
+            window.set_message(message.into());
         }
         Err(error) => {
             eprintln!("Cannot start {}: {error}", entry.title);

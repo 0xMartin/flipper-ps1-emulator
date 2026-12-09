@@ -679,7 +679,7 @@ mod tests {
             unsafe { video(usize::MAX as *const c_void, 1, 1, 4) };
             assert!(host.run_frame(0).unwrap_err().contains("video"));
         }
-        let paths = SavePaths::new(&rom, &fixture.0).unwrap();
+        let paths = SavePaths::new(&rom, &fixture.0, &fixture.0, true).unwrap();
         {
             let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
             host.restore(&paths).unwrap();

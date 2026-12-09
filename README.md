@@ -29,8 +29,10 @@ Open http://localhost:18899/. To start FlipCTL without the app, use
 `./scripts/run-emulator.sh --ui-only`. `FLIPPER_PORT` and `FLIPPER_CONTAINER`
 select a different port and container name. `PS1_CORE`, `PS1_ROMS_DIR`,
 `PS1_SYSTEM_DIR` and `PS1_SAVE_DIR` override the default absolute host paths.
-Saves default to `saves/flipper-ps1/`. Save names use the ROM filename, so
-games with the same filename in different folders share saves.
+Saves default to `saves/flipper-ps1/`. ROMs with a unique filename keep the
+existing root-level save names. If multiple ROMs have the same filename stem,
+their saves are stored separately under paths mirroring `roms/`; existing
+ambiguous root-level saves are left untouched rather than assigned to a game.
 
 Back saves and returns to Games. Close the game before stopping the container
 with `docker stop flipper-ps1`; the launcher will not replace an existing

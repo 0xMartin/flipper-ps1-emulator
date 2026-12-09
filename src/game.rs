@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 pub struct Paths {
     pub core: PathBuf,
     pub rom: PathBuf,
+    pub roms: PathBuf,
     pub system: PathBuf,
     pub saves: PathBuf,
+    pub save_name_is_unique: bool,
 }
 
 #[derive(Default)]
@@ -126,7 +128,12 @@ fn run(
     commands: &Receiver<Command>,
 ) -> Result<(), String> {
     let mut core = Core::load(&paths.core, &paths.rom, &paths.system, &paths.saves)?;
-    let saves = SavePaths::new(&paths.rom, &paths.saves)?;
+    let saves = SavePaths::new(
+        &paths.rom,
+        &paths.roms,
+        &paths.saves,
+        paths.save_name_is_unique,
+    )?;
     core.restore(&saves)?;
     let mut audio = Audio::open(core.sample_rate)?;
     let pipeline = Pipeline::new(Settings::default())?;
