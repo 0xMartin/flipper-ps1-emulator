@@ -22,7 +22,14 @@ PBP and ISO files. For CUE games include the referenced track files.
 Select a game with **OK** or **Run** to open its game page. **Continue** loads
 both its SRAM and savestate; **Start New Session** loads SRAM but skips the old
 savestate, which is replaced the next time the game is saved. The game page
-also opens per-game input, display, and save settings. Input bindings are
+checks the core, game file and CUE track references before launch. A missing
+or unreadable file blocks launch; the check does not validate the library or
+disc contents. If no usual BIOS filename and size is detected, a warning
+allows starting anyway: PCSX-ReARMed may use its less compatible HLE BIOS.
+BIOS detection is approximate and does not verify the BIOS contents or cover
+every possible core version. CUE formats that cannot be checked are also
+reported as a warning. The game page also opens per-game input, display, and
+save settings. Input bindings are
 captured by selecting a control and pressing **OK** or **Run**, then pressing
 the desired physical key; hold **PTT** with that key to bind the modifier
 layer. **Edit** clears the selected binding, or resets display settings to
@@ -83,7 +90,8 @@ input editor captures a key for the selected PS1 control; hold **PTT** while
 pressing a key to assign it to the modifier layer. Assigning an already-used
 key and modifier combination clears its previous assignment; the same key can
 still be used separately with and without **PTT**. Press **Edit** to clear one
-assignment or **View** (Reset) to restore the default layout for this game.
+assignment or **View** (Reset) and confirm to restore the default layout for
+this game.
 Display settings are adjusted with left/right; **Edit** resets them to
 defaults. Deleting SRAM and savestate files requires confirmation.
 
