@@ -33,7 +33,9 @@ docker run --rm --platform linux/arm64 \
         cargo build --locked --release
         stage=/src/build/flipper-ps1-appdir
         mkdir -p "$stage"
-        cp packaging/flipctl/AppRun packaging/flipctl/app.toml packaging/flipctl/ps1.desktop packaging/flipctl/ps1.svg "$stage/"
+        cp packaging/flipctl/AppRun packaging/flipctl/app.toml \
+            packaging/flipctl/ps1.desktop packaging/flipctl/ps1.svg \
+            packaging/flipctl/ps1.png "$stage/"
         cp build/rust-ui/release/flipper-ps1 "$stage/"
         chmod +x "$stage/AppRun" "$stage/flipper-ps1"
         ARCH=aarch64 APPIMAGE_EXTRACT_AND_RUN=1 build/flipctl-tools/appimagetool-aarch64.AppImage -n \

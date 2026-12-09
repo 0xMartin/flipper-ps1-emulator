@@ -53,19 +53,18 @@ the browser.
 
 ### Deploy code changes
 
-The running container uses the AppImage copied into it at startup; editing
-source files does not update it. After changing code:
-
-1. Run `./scripts/build.sh` to test and rebuild the AppImage.
-2. In the running game, press **Back** and wait for the game page to reappear;
-   progress is saved. If saving fails, follow the on-screen retry instructions.
-3. Run `docker stop flipper-ps1`, then `./scripts/run-emulator.sh`.
-4. Reload http://localhost:18899/ and select the game.
+Run `./scripts/redeploy-emulator.sh` after changing code. It builds and tests
+the AppImage, then pauses if the emulator container is running. In the game,
+press **Back**, wait for the game page to reappear and progress to save, then
+press Enter in the terminal. The script stops the old container and launches
+the new build. If saving fails, follow the on-screen retry instructions before
+continuing. Finally, reload http://localhost:18899/ and select the game.
 
 The rebuild does not touch the running container or its saves, and restarting
 keeps saves in `saves/flipper-ps1/`. If `FLIPPER_CONTAINER` or `FLIPPER_PORT`
 was customized, use that container name and port instead. There is no live
-reload; repeat these steps after each code change.
+reload; repeat this command after each code change. If no emulator container is
+running, the script builds and launches one without waiting for confirmation.
 
 ## Flipper OS
 
