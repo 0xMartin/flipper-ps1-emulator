@@ -245,15 +245,15 @@ impl InputLayout {
 /// Display labels for the sixteen standard libretro joypad controls.
 pub const BUTTON_LABELS: [&str; 16] = [
     "Cross (B)",
-    "Circle (Y)",
+    "Square (Y)",
     "Select",
     "Start",
     "Up",
     "Down",
     "Left",
     "Right",
-    "Triangle (A)",
-    "Square (X)",
+    "Circle (A)",
+    "Triangle (X)",
     "L1",
     "R1",
     "L2",
@@ -378,6 +378,26 @@ mod tests {
         keys.update(Key::Up, true);
         keys.clear();
         assert_eq!(keys.consume(), 0);
+    }
+
+    #[test]
+    fn face_button_labels_match_the_libretro_inputs_sent_to_the_core() {
+        let layout = InputLayout::decode(&InputLayout::default().encode()).unwrap();
+        for (label, key, expected_id) in [
+            ("Cross (B)", Key::Ok, 0),
+            ("Square (Y)", Key::Escape, 1),
+            ("Circle (A)", Key::View, 8),
+            ("Triangle (X)", Key::Edit, 9),
+        ] {
+            let button = BUTTON_LABELS
+                .iter()
+                .position(|&item| item == label)
+                .unwrap();
+            let mut keys = Buttons::with_layout(layout);
+            keys.update(key, true);
+            assert_eq!(button, expected_id, "{label}");
+            assert_eq!(keys.consume(), 1 << button, "{label}");
+        }
     }
 
     #[test]
