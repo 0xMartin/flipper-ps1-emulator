@@ -50,6 +50,11 @@ The input editor labels PS1 face buttons according to their PCSX-ReARMed
 libretro mapping: Cross (B), Square (Y), Circle (A), and Triangle (X). Older
 versions mislabeled Square, Circle, and Triangle. Existing profiles keep their
 actual bindings, so adjust them in the editor if their intended labels differed.
+Select **Test layout** on the game page to see the selected game's current
+bindings highlighted on the controller while holding the physical keys.
+**Back** returns to the game page. L1/L2 and R1/R2 share their respective
+shoulder highlights; the stick highlights represent L3/R3 presses, not analog
+movement.
 
 ```sh
 ./scripts/build.sh         # tests and builds the ARM64 AppImage

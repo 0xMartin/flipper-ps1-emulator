@@ -1,8 +1,9 @@
 //! FlipCTL game library, per-game settings pages, and fullscreen libretro preview.
 
+use super::controller;
 use crate::emulation::display::{Settings, HEIGHT, WIDTH};
 use crate::emulation::game::{Game, Paths as GamePaths, Status};
-use crate::emulation::input::{Binding, InputLayout, PhysicalKey, BUTTON_LABELS};
+use crate::emulation::input::{Binding, Buttons, InputLayout, PhysicalKey, BUTTON_LABELS};
 use crate::games::library::{scan_games, GameEntry};
 use crate::games::preflight;
 use crate::games::profile::{profile_path, GameProfile};
@@ -68,6 +69,7 @@ struct State {
     page: Page,
     capture_target: Option<usize>,
     capture_ptt: bool,
+    test_buttons: Option<Buttons>,
     notice: Option<String>,
     game: Option<Game>,
     phase: Phase,
@@ -107,6 +109,7 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         page: Page::Library,
         capture_target: None,
         capture_ptt: false,
+        test_buttons: None,
         notice: None,
         game: None,
         phase: Phase::Running,
@@ -139,6 +142,13 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     let focus_window = window.as_weak();
     window.on_input_focus_lost(move || {
         let mut state = focus_state.borrow_mut();
+        if let Some(buttons) = state.test_buttons.as_mut() {
+            buttons.clear();
+            if let Some(window) = focus_window.upgrade() {
+                refresh_layout_test(&window, &mut state);
+            }
+            return;
+        }
         if let Some(game) = state.game.as_ref() {
             match game.buttons.lock() {
                 Ok(mut buttons) => buttons.clear(),
@@ -177,7 +187,9 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
 fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: bool) {
     let mut state = state.borrow_mut();
     if state.game.is_none() {
-        if state.capture_target.is_some() {
+        if state.test_buttons.is_some() {
+            handle_layout_test_key(window, &mut state, key, down);
+        } else if state.capture_target.is_some() {
             handle_capture_key(window, &mut state, key, down);
         } else if down {
             state.notice = None;
@@ -247,7 +259,7 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
             _ => {}
         },
         Page::Detail => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 6),
+            Key::Up | Key::Down => move_selection(window, state, key, 7),
             Key::Back | Key::Escape => {
                 state.page = Page::Library;
                 state.menu_selected = state.selected;
@@ -259,7 +271,8 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
                 2 => enter_page(window, state, Page::Input),
                 3 => enter_page(window, state, Page::Saves),
                 4 => enter_page(window, state, Page::Display),
-                5 => {
+                5 => start_layout_test(window, state),
+                6 => {
                     state.page = Page::Library;
                     state.menu_selected = state.selected;
                     refresh_menu(window, state);
@@ -370,6 +383,51 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
             }
             _ => {}
         },
+    }
+}
+
+/// Opens a controller preview using the selected game's saved input layout.
+fn start_layout_test(window: &GameWindow, state: &mut State) {
+    match controller::render(0) {
+        Ok(image) => {
+            state.test_buttons = Some(Buttons::with_layout(state.profiles[state.selected].input));
+            window.set_controller(image);
+            window.set_showing_layout_test(true);
+        }
+        Err(error) => set_notice(window, state, error),
+    }
+}
+
+/// Updates the controller preview or returns to the game page when Back is pressed.
+fn handle_layout_test_key(window: &GameWindow, state: &mut State, key: Key, down: bool) {
+    if key == Key::Back {
+        if down {
+            state.test_buttons = None;
+            return_to_detail_page(window, state, 5);
+        }
+        return;
+    }
+    if let Some(buttons) = state.test_buttons.as_mut() {
+        let previous = buttons.pressed();
+        buttons.update(key, down);
+        if buttons.pressed() != previous {
+            refresh_layout_test(window, state);
+        }
+    }
+}
+
+/// Refreshes the illustration, returning to the game page if rendering fails.
+fn refresh_layout_test(window: &GameWindow, state: &mut State) {
+    let Some(buttons) = state.test_buttons.as_ref() else {
+        return;
+    };
+    match controller::render(buttons.pressed()) {
+        Ok(image) => window.set_controller(image),
+        Err(error) => {
+            state.test_buttons = None;
+            return_to_detail_page(window, state, 5);
+            set_notice(window, state, error);
+        }
     }
 }
 
@@ -577,6 +635,7 @@ fn refresh_menu(window: &GameWindow, state: &mut State) {
     window.set_breadcrumb(breadcrumb(state).into());
     window.set_button_labels(button_labels(state.page));
     window.set_showing_game(false);
+    window.set_showing_layout_test(false);
     window.set_message("".into());
 }
 
@@ -604,6 +663,7 @@ fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 row("Edit input layout", ""),
                 row("Manage saves", ""),
                 row("Display settings", ""),
+                row("Test layout", ""),
                 row("Back to Games", ""),
             ]
         }
@@ -1091,6 +1151,16 @@ mod tests {
         }
     }
 
+    /// Renders the active test window using the target software renderer.
+    fn render_window(window: &MinimalSoftwareWindow) -> SharedPixelBuffer<Rgb8Pixel> {
+        let mut pixels = SharedPixelBuffer::new(WIDTH as u32, HEIGHT as u32);
+        window.window().request_redraw();
+        assert!(window.draw_if_needed(|renderer| {
+            renderer.render(pixels.make_mut_slice(), WIDTH);
+        }));
+        pixels
+    }
+
     #[test]
     fn launch_message_wraps_words_and_long_paths() {
         let lines = wrap_launch_message(
@@ -1108,8 +1178,10 @@ mod tests {
     #[test]
     fn input_reset_requires_confirmation_from_both_entry_points() {
         let platform_window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(TestPlatform(platform_window))).unwrap();
+        slint::platform::set_platform(Box::new(TestPlatform(platform_window.clone()))).unwrap();
         let window = GameWindow::new().unwrap();
+        platform_window.set_size(slint::PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
+        window.show().unwrap();
         let dir = std::env::temp_dir().join(format!("ps1-reset-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("game.profile");
@@ -1140,6 +1212,7 @@ mod tests {
             page: Page::Input,
             capture_target: None,
             capture_ptt: false,
+            test_buttons: None,
             notice: None,
             game: None,
             phase: Phase::Running,
@@ -1179,6 +1252,41 @@ mod tests {
         assert_eq!(state.profiles[0].input, profile.input);
         assert!(state.notice.as_ref().unwrap().contains("cannot write"));
         state.profile_paths[0] = path.clone();
+
+        state.page = Page::Detail;
+        state.menu_selected = 5;
+        let saved_profile = fs::read(&path).unwrap();
+        state.profiles[0]
+            .input
+            .set_binding(
+                9,
+                Some(Binding {
+                    key: PhysicalKey::Escape,
+                    ptt: false,
+                }),
+            )
+            .unwrap();
+        handle_menu_key(&window, &mut state, Key::Run);
+        assert!(window.get_showing_layout_test());
+        let idle = render_window(&platform_window);
+        handle_layout_test_key(&window, &mut state, Key::Escape, true);
+        assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 1 << 9);
+        let pressed = render_window(&platform_window);
+        assert_ne!(pressed.as_slice(), idle.as_slice());
+        handle_layout_test_key(&window, &mut state, Key::Ptt, true);
+        assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 1 << 10);
+        handle_layout_test_key(&window, &mut state, Key::Ptt, false);
+        assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 1 << 9);
+        handle_layout_test_key(&window, &mut state, Key::Escape, false);
+        assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 0);
+        let released = render_window(&platform_window);
+        assert_eq!(released.as_slice(), idle.as_slice());
+        handle_layout_test_key(&window, &mut state, Key::Back, true);
+        assert!(!window.get_showing_layout_test());
+        assert!(state.test_buttons.is_none());
+        assert!(state.page == Page::Detail);
+        assert_eq!(state.menu_selected, 5);
+        assert_eq!(fs::read(&path).unwrap(), saved_profile);
 
         state.page = Page::Detail;
         state.menu_selected = 0;
