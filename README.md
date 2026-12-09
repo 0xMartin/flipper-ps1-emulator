@@ -73,17 +73,9 @@ Install `build/flipper-ps1-aarch64.fap.AppImage` as a FlipCTL app. By default
 it uses `~/PS1/cores/pcsx_rearmed_libretro.so`, `~/PS1/roms`, `~/PS1/system`
 and `~/PS1/saves`. Set `PS1_DATA_DIR` to change the default `~/PS1` base
 directory, or override individual paths using `PS1_CORE`, `PS1_ROMS_DIR`,
-`PS1_SYSTEM_DIR` and `PS1_SAVE_DIR`. To create the required directories from
-a terminal, run:
-
-```sh
-~/Apps/Games/flipper-ps1.fap.AppImage --init
-```
-
-This creates the core directory and the ROM, system and save directories using
-the configured paths. It does not download or create the core, BIOS or games.
-Place the ARM64 `pcsx_rearmed_libretro.so` at the reported core path and add
-ROMs and BIOS files to their respective directories. In the library, use the
+`PS1_SYSTEM_DIR` and `PS1_SAVE_DIR`. Place the ARM64 `pcsx_rearmed_libretro.so`
+at the reported core path and add ROMs and BIOS files to their respective
+directories. In the library, use the
 D-pad to select a game and **OK** or **Run** to open its game page. **Continue**
 restores SRAM and savestate; **Start New Session** keeps SRAM but skips the old
 savestate. **Back** from a game saves and returns to its game page. The
