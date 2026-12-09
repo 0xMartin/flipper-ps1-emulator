@@ -89,8 +89,8 @@ fn game_title(relative: &Path) -> String {
         .parent()
         .and_then(Path::file_name)
         .and_then(|name| name.to_str());
-    if parent_name == Some(stem) {
-        return stem.to_owned();
+    if parent_name.is_some_and(|parent| same_title(parent, stem)) {
+        return display_title(stem);
     }
 
     let mut display_path = relative.to_path_buf();
@@ -98,8 +98,24 @@ fn game_title(relative: &Path) -> String {
     display_path
         .components()
         .filter_map(|component| component.as_os_str().to_str())
+        .map(display_title)
         .collect::<Vec<_>>()
         .join(" / ")
+}
+
+fn same_title(left: &str, right: &str) -> bool {
+    let normalize = |value: &str| {
+        value
+            .chars()
+            .filter(|character| *character != '_' && !character.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    normalize(left) == normalize(right)
+}
+
+fn display_title(title: &str) -> String {
+    title.replace('_', " ")
 }
 
 #[cfg(test)]
@@ -166,6 +182,16 @@ mod tests {
         let games = scan_games(&root.0).unwrap();
         assert_eq!(games.len(), 2);
         assert!(games.iter().all(|game| !game.save_name_is_unique));
+    }
+
+    #[test]
+    fn displays_underscores_as_spaces_without_repeating_matching_folder_name() {
+        let root = TestDirectory::new();
+        fs::create_dir_all(root.0.join("CrashBandicoot3")).unwrap();
+        fs::write(root.0.join("CrashBandicoot3/Crash_Bandicoot_3.cue"), []).unwrap();
+
+        let games = scan_games(&root.0).unwrap();
+        assert_eq!(games[0].title, "Crash Bandicoot 3");
     }
 
     #[test]
