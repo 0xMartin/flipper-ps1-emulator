@@ -280,7 +280,16 @@ mod tests {
         let actual = GameProfile::load(&path).unwrap();
         assert_eq!(actual.last_played, expected.last_played);
         assert_eq!(actual.input, expected.input);
+        assert_eq!(actual.input.binding(11), None);
         assert!((actual.display.gamma - expected.display.gamma).abs() < 0.00001);
+
+        let mut reset = actual;
+        reset.input = InputLayout::default();
+        reset.save(&path).unwrap();
+        let restored = GameProfile::load(&path).unwrap();
+        assert_eq!(restored.input, InputLayout::default());
+        assert_eq!(restored.last_played, Some(1_234_567));
+        assert!((restored.display.gamma - 1.2).abs() < 0.00001);
     }
 
     #[test]
