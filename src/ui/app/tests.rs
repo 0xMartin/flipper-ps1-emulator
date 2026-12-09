@@ -1,0 +1,215 @@
+//! Headless tests for menu actions and game launch checks.
+
+use super::menu::menu_rows;
+use super::session::wrap_launch_message;
+use super::*;
+use crate::emulation::display::{HEIGHT, WIDTH};
+use crate::emulation::input::{Binding, InputLayout, PhysicalKey};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{Platform, PlatformError, WindowAdapter};
+use slint::{Rgb8Pixel, SharedPixelBuffer};
+use std::fs;
+
+/// Minimal window platform for exercising menu actions without a display.
+struct TestPlatform(Rc<MinimalSoftwareWindow>);
+
+impl Platform for TestPlatform {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+        Ok(self.0.clone())
+    }
+}
+
+/// Renders the active test window using the target software renderer.
+fn render_window(window: &MinimalSoftwareWindow) -> SharedPixelBuffer<Rgb8Pixel> {
+    let mut pixels = SharedPixelBuffer::new(WIDTH as u32, HEIGHT as u32);
+    window.window().request_redraw();
+    assert!(window.draw_if_needed(|renderer| {
+        renderer.render(pixels.make_mut_slice(), WIDTH);
+    }));
+    pixels
+}
+
+#[test]
+fn launch_message_wraps_words_and_long_paths() {
+    let lines = wrap_launch_message(
+        "CUE track missing or unreadable: /a/very/long/path/containing/game-track.bin",
+    );
+    assert_eq!(lines[0], "CUE track missing or");
+    assert_eq!(lines[1], "unreadable:");
+    assert!(lines.iter().all(|line| line.chars().count() <= 28));
+    assert_eq!(
+        lines[2..].join(""),
+        "/a/very/long/path/containing/game-track.bin"
+    );
+}
+
+#[test]
+fn input_reset_requires_confirmation_from_both_entry_points() {
+    let platform_window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(TestPlatform(platform_window.clone()))).unwrap();
+    let window = GameWindow::new().unwrap();
+    platform_window.set_size(slint::PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
+    window.show().unwrap();
+    let dir = std::env::temp_dir().join(format!("ps1-reset-test-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("game.profile");
+    let mut profile = GameProfile::default();
+    profile.input.set_binding(0, None).unwrap();
+    profile.save(&path).unwrap();
+    let mut state = State {
+        paths: Paths {
+            core: dir.join("core"),
+            roms: dir.join("roms"),
+            system: dir.join("system"),
+            saves: dir.clone(),
+        },
+        games: vec![GameEntry {
+            path: dir.join("game.cue"),
+            title: "Game".into(),
+            save_name_is_unique: true,
+        }],
+        profiles: vec![profile],
+        profile_paths: vec![path.clone()],
+        selected: 0,
+        menu_selected: 3,
+        reset_return_selection: 0,
+        launch_lines: Vec::new(),
+        launch_resume: false,
+        launch_can_continue: false,
+        launch_warning: String::new(),
+        page: Page::Input,
+        capture_target: None,
+        capture_ptt: false,
+        test_buttons: None,
+        notice: None,
+        game: None,
+        phase: Phase::Running,
+        close_after_save: false,
+    };
+
+    handle_menu_key(&window, &mut state, Key::View);
+    assert!(state.page == Page::ConfirmInputReset);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::Input);
+    assert_eq!(state.menu_selected, 3);
+    assert_eq!(GameProfile::load(&path).unwrap().input, profile.input);
+
+    state.menu_selected = 16;
+    handle_menu_key(&window, &mut state, Key::Run);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Input);
+    assert_eq!(state.menu_selected, 16);
+    assert_eq!(GameProfile::load(&path).unwrap().input, profile.input);
+
+    handle_menu_key(&window, &mut state, Key::Run);
+    handle_menu_key(&window, &mut state, Key::Down);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::Input);
+    assert_eq!(state.menu_selected, 16);
+    assert_eq!(
+        GameProfile::load(&path).unwrap().input,
+        InputLayout::default()
+    );
+
+    state.profiles[0] = profile;
+    state.profile_paths[0] = dir.clone();
+    handle_menu_key(&window, &mut state, Key::View);
+    handle_menu_key(&window, &mut state, Key::Down);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::Input);
+    assert_eq!(state.profiles[0].input, profile.input);
+    assert!(state.notice.as_ref().unwrap().contains("cannot write"));
+    state.profile_paths[0] = path.clone();
+
+    state.page = Page::Detail;
+    let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows[2].label.as_str(), "Edit input layout");
+    assert_eq!(rows[3].label.as_str(), "Test layout");
+    assert_eq!(rows[4].label.as_str(), "Manage saves");
+    assert_eq!(rows[5].label.as_str(), "Display settings");
+
+    let game_path = state.games[0].path.clone();
+    state.games[0].path = state.paths.roms.join("game.cue");
+    for (selection, page) in [(4, Page::Saves), (5, Page::Display)] {
+        state.menu_selected = selection;
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == page);
+        handle_menu_key(&window, &mut state, Key::Back);
+        assert!(state.page == Page::Detail);
+        assert_eq!(state.menu_selected, selection);
+    }
+    state.games[0].path = game_path;
+    state.menu_selected = 3;
+    let saved_profile = fs::read(&path).unwrap();
+    state.profiles[0]
+        .input
+        .set_binding(
+            9,
+            Some(Binding {
+                key: PhysicalKey::Escape,
+                ptt: false,
+            }),
+        )
+        .unwrap();
+    handle_menu_key(&window, &mut state, Key::Run);
+    assert!(window.get_showing_layout_test());
+    let idle = render_window(&platform_window);
+    handle_layout_test_key(&window, &mut state, Key::Escape, true);
+    assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 1 << 9);
+    let pressed = render_window(&platform_window);
+    assert_ne!(pressed.as_slice(), idle.as_slice());
+    handle_layout_test_key(&window, &mut state, Key::Ptt, true);
+    assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 1 << 10);
+    handle_layout_test_key(&window, &mut state, Key::Ptt, false);
+    assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 1 << 9);
+    handle_layout_test_key(&window, &mut state, Key::Escape, false);
+    assert_eq!(state.test_buttons.as_ref().unwrap().pressed(), 0);
+    let released = render_window(&platform_window);
+    assert_eq!(released.as_slice(), idle.as_slice());
+    handle_layout_test_key(&window, &mut state, Key::Back, true);
+    assert!(!window.get_showing_layout_test());
+    assert!(state.test_buttons.is_none());
+    assert!(state.page == Page::Detail);
+    assert_eq!(state.menu_selected, 3);
+    assert_eq!(fs::read(&path).unwrap(), saved_profile);
+
+    state.page = Page::Detail;
+    state.menu_selected = 0;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::LaunchCheck);
+    assert!(!state.launch_can_continue);
+    assert_eq!(GameProfile::load(&path).unwrap().last_played, None);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Detail);
+
+    fs::write(&state.paths.core, []).unwrap();
+    fs::write(&state.games[0].path, "FILE \"missing.bin\" BINARY\n").unwrap();
+    fs::create_dir(&state.paths.system).unwrap();
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::LaunchCheck);
+    assert!(!state.launch_can_continue);
+    assert!(state.launch_lines.join("").contains("missing.bin"));
+
+    fs::write(dir.join("missing.bin"), []).unwrap();
+    handle_menu_key(&window, &mut state, Key::Back);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::LaunchCheck);
+    assert!(state.launch_can_continue);
+    fs::write(&state.games[0].path, "CD_ROM_XA\n").unwrap();
+    state.menu_selected = state.launch_lines.len() + 1;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::LaunchCheck);
+    assert!(state.launch_warning.contains("CUE tracks"));
+    fs::remove_file(&state.paths.core).unwrap();
+    state.menu_selected = state.launch_lines.len() + 1;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::LaunchCheck);
+    assert!(!state.launch_can_continue);
+    assert_eq!(GameProfile::load(&path).unwrap().last_played, None);
+
+    fs::remove_file(path).unwrap();
+    fs::remove_file(&state.games[0].path).unwrap();
+    fs::remove_file(dir.join("missing.bin")).unwrap();
+    fs::remove_dir(&state.paths.system).unwrap();
+    fs::remove_dir(dir).unwrap();
+}

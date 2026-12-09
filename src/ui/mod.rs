@@ -1,4 +1,5 @@
-//! FlipCTL user interface and game preview.
+//! FlipCTL user interface and application runtime.
 
+mod app;
 mod controller;
-pub(crate) mod preview;
+pub(crate) use app::{run, Paths};

@@ -1,0 +1,243 @@
+//! Application state, window setup, and input dispatch.
+
+mod input;
+mod menu;
+mod session;
+mod settings;
+#[cfg(test)]
+mod tests;
+
+use self::input::{handle_capture_key, handle_layout_test_key, refresh_layout_test};
+use self::menu::{handle_menu_key, refresh_menu};
+use self::session::{blank_frame, close_or_quit, poll_game, request_save, return_to_menu};
+use crate::emulation::game::Game;
+use crate::emulation::input::Buttons;
+use crate::games::library::{scan_games, GameEntry};
+use crate::games::profile::{profile_path, GameProfile};
+use crate::GameWindow;
+use flipctl_app::Key;
+use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+/// Visible menu page while no game is running.
+enum Page {
+    Library,
+    Detail,
+    Input,
+    ConfirmInputReset,
+    LaunchCheck,
+    Display,
+    Saves,
+    ConfirmDelete,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+/// UI state of the currently selected game.
+enum Phase {
+    Running,
+    Saving,
+    SaveFailed,
+}
+
+/// Top-level paths used to scan and launch the game library.
+pub struct Paths {
+    /// Shared library containing the libretro core.
+    pub core: PathBuf,
+    /// Directory recursively scanned for supported game images.
+    pub roms: PathBuf,
+    /// Directory containing BIOS and core system data.
+    pub system: PathBuf,
+    /// Directory where game save files and profiles are stored.
+    pub saves: PathBuf,
+}
+
+/// Shared UI state, selection, profiles, and active game lifecycle.
+struct State {
+    paths: Paths,
+    games: Vec<GameEntry>,
+    profiles: Vec<GameProfile>,
+    profile_paths: Vec<PathBuf>,
+    selected: usize,
+    menu_selected: usize,
+    reset_return_selection: usize,
+    launch_lines: Vec<String>,
+    launch_resume: bool,
+    launch_can_continue: bool,
+    launch_warning: String,
+    page: Page,
+    capture_target: Option<usize>,
+    capture_ptt: bool,
+    test_buttons: Option<Buttons>,
+    notice: Option<String>,
+    game: Option<Game>,
+    phase: Phase,
+    close_after_save: bool,
+}
+
+/// Creates the Slint window, wires input and polling, and runs the event loop.
+///
+/// `paths` supplies the emulator core, ROM library, BIOS, and save directories.
+pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
+    let games = scan_games(&paths.roms).map_err(std::io::Error::other)?;
+    let profile_paths = games
+        .iter()
+        .map(|game| profile_path(&game.path, &paths.roms, &paths.saves))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(std::io::Error::other)?;
+    let profiles = profile_paths
+        .iter()
+        .map(|path| GameProfile::load(path).map_err(std::io::Error::other))
+        .collect::<Result<Vec<_>, _>>()?;
+    let window = GameWindow::new()?;
+    window.set_frame(blank_frame());
+    window.set_message("".into());
+
+    let state = Rc::new(RefCell::new(State {
+        paths,
+        games,
+        profiles,
+        profile_paths,
+        selected: 0,
+        menu_selected: 0,
+        reset_return_selection: 0,
+        launch_lines: Vec::new(),
+        launch_resume: false,
+        launch_can_continue: false,
+        launch_warning: String::new(),
+        page: Page::Library,
+        capture_target: None,
+        capture_ptt: false,
+        test_buttons: None,
+        notice: None,
+        game: None,
+        phase: Phase::Running,
+        close_after_save: false,
+    }));
+    refresh_menu(&window, &mut state.borrow_mut());
+
+    let close_state = Rc::clone(&state);
+    let close_window = window.as_weak();
+    window.window().on_close_requested(move || {
+        if let Some(window) = close_window.upgrade() {
+            close_or_quit(&window, &close_state);
+        }
+        CloseRequestResponse::KeepWindowShown
+    });
+
+    let weak = window.as_weak();
+    let key_state = Rc::clone(&state);
+    window.on_keyed(move |text, down| {
+        let Some(key) = Key::from_slint(text.as_str()) else {
+            return;
+        };
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        handle_key(&window, &key_state, key, down);
+    });
+
+    let focus_state = Rc::clone(&state);
+    let focus_window = window.as_weak();
+    window.on_input_focus_lost(move || {
+        let mut state = focus_state.borrow_mut();
+        if let Some(buttons) = state.test_buttons.as_mut() {
+            buttons.clear();
+            if let Some(window) = focus_window.upgrade() {
+                refresh_layout_test(&window, &mut state);
+            }
+            return;
+        }
+        if let Some(game) = state.game.as_ref() {
+            match game.buttons.lock() {
+                Ok(mut buttons) => buttons.clear(),
+                Err(_) => eprintln!("PS1 preview input state is poisoned"),
+            }
+        } else if state.capture_target.is_some() {
+            state.capture_target = None;
+            state.capture_ptt = false;
+            state.notice = Some("Input capture cancelled".into());
+            if let Some(window) = focus_window.upgrade() {
+                refresh_menu(&window, &mut state);
+            }
+        }
+    });
+
+    let timer = Timer::default();
+    let weak = window.as_weak();
+    let timer_state = Rc::clone(&state);
+    timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        poll_game(&window, &timer_state);
+    });
+    let result = window.run();
+    timer.stop();
+    drop(timer);
+    drop(state);
+    Ok(result?)
+}
+
+/// Routes menu navigation or forwards key state to a running game.
+///
+/// `window` is the active view, `state` is the mutable UI/game state, `key` is
+/// the translated FlipCTL key, and `down` distinguishes presses from releases.
+fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: bool) {
+    let mut state = state.borrow_mut();
+    if state.game.is_none() {
+        if state.test_buttons.is_some() {
+            handle_layout_test_key(window, &mut state, key, down);
+        } else if state.capture_target.is_some() {
+            handle_capture_key(window, &mut state, key, down);
+        } else if down {
+            state.notice = None;
+            handle_menu_key(window, &mut state, key);
+        }
+        return;
+    }
+
+    match (state.phase, key, down) {
+        (Phase::Running, Key::Back, true) => request_save(window, &mut state),
+        (Phase::SaveFailed, Key::Back, true) => {
+            let result = state.game.as_ref().map(Game::retry_save);
+            match result {
+                Some(Ok(())) => {
+                    state.phase = Phase::Saving;
+                    window.set_message("Saving...".into());
+                }
+                Some(Err(error)) => {
+                    window.set_message(
+                        format!("Save retry failed: {error}\nBack: retry  Esc: discard").into(),
+                    );
+                }
+                None => return_to_menu(window, &mut state, "Game is no longer running."),
+            }
+        }
+        (Phase::SaveFailed, Key::Escape, true) => {
+            if let Some(game) = state.game.as_ref() {
+                if let Err(error) = game.discard() {
+                    window.set_message(format!("Cannot discard game: {error}").into());
+                    return;
+                }
+            }
+            return_to_menu(window, &mut state, "Returned without saving.");
+        }
+        (Phase::Running, Key::Back, false) => {}
+        (Phase::Running, key, down) => {
+            if let Some(game) = state.game.as_ref() {
+                match game.buttons.lock() {
+                    Ok(mut buttons) => buttons.update(key, down),
+                    Err(_) => {
+                        eprintln!("PS1 preview input state is poisoned");
+                        window.set_message("Error: input state is poisoned".into());
+                    }
+                }
+            }
+        }
+        (Phase::SaveFailed | Phase::Saving, _, _) => {}
+    }
+}
