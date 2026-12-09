@@ -7,6 +7,7 @@ pub const HEIGHT: usize = 144;
 const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 #[derive(Clone, Copy)]
+/// Tone and sharpening controls for the display pipeline.
 pub struct Settings {
     pub gamma: f32,
     pub contrast: f32,
@@ -15,6 +16,7 @@ pub struct Settings {
 }
 
 impl Default for Settings {
+    /// Returns the pipeline's default image tuning.
     fn default() -> Self {
         Self {
             gamma: 0.85,
@@ -25,11 +27,13 @@ impl Default for Settings {
     }
 }
 
+/// Converts libretro video frames to the 256×144, 6-bit grayscale surface.
 pub struct Pipeline {
     settings: Settings,
 }
 
 impl Pipeline {
+    /// Validates and constructs a display pipeline with `settings`.
     pub fn new(settings: Settings) -> Result<Self, String> {
         if !settings.gamma.is_finite()
             || settings.gamma <= 0.0
@@ -44,6 +48,10 @@ impl Pipeline {
         Ok(Self { settings })
     }
 
+    /// Resamples `frame`, applies tone and sharpening adjustments, and dithers to 6-bit levels.
+    ///
+    /// Supports the 16-bit and 32-bit RGB formats used by this host. Invalid
+    /// dimensions or unsupported formats return an error.
     pub fn process(&self, frame: &Frame) -> Result<Vec<u8>, String> {
         let sw = frame.width as usize;
         let sh = frame.height as usize;
@@ -112,6 +120,7 @@ impl Pipeline {
     }
 }
 
+/// Decodes the luminance of one libretro pixel in a supported pixel format.
 fn luminance(pixel: &[u8], format: u32) -> f32 {
     let (r, g, b) = if format == 1 {
         let value = u32::from_ne_bytes(pixel[..4].try_into().unwrap());
@@ -139,9 +148,11 @@ fn luminance(pixel: &[u8], format: u32) -> f32 {
 }
 
 #[cfg(test)]
+/// Tests display decoding, filtering, dithering, and reference-frame output.
 mod tests {
     use super::*;
 
+    /// Builds a minimal test frame in the requested libretro pixel format.
     fn frame(pixel: u32, format: u32) -> Frame {
         let bytes = if format == 1 {
             pixel.to_ne_bytes().to_vec()

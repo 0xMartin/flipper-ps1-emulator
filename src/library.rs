@@ -1,4 +1,4 @@
-//! Discovers supported PlayStation images in the configured ROM directory.
+//! Recursively discovers supported PlayStation images and gives them menu titles.
 
 use std::collections::HashMap;
 use std::fs;
@@ -6,13 +6,21 @@ use std::path::{Path, PathBuf};
 
 const SUPPORTED_EXTENSIONS: &[&str] = &["cue", "chd", "pbp", "iso"];
 
+/// One supported game image and the metadata needed to show and save it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameEntry {
+    /// Path to the image or cue sheet passed to the libretro core.
     pub path: PathBuf,
+    /// Display name derived from the image filename and duplicate-name context.
     pub title: String,
+    /// Whether this image can safely use the legacy stem-only save filenames.
     pub save_name_is_unique: bool,
 }
 
+/// Scans a ROM tree, sorts supported images, and derives unique menu titles.
+///
+/// `root` is the directory to scan. The result contains files with supported
+/// extensions, or an error if the root or one of its directories cannot be read.
 pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
     if !root.is_dir() {
         return Err(format!("ROM directory does not exist: {}", root.display()));
@@ -32,6 +40,21 @@ pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
             *stem_counts.entry(stem.to_os_string()).or_insert(0usize) += 1;
         }
     }
+    let mut title_counts = HashMap::new();
+    for path in &paths {
+        *title_counts
+            .entry(normalized_title(&display_stem(path)))
+            .or_insert(0usize) += 1;
+    }
+    let mut qualified_title_counts = HashMap::new();
+    for path in &paths {
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|error| format!("cannot display {}: {error}", path.display()))?;
+        *qualified_title_counts
+            .entry(normalized_title(&game_title(relative, false)))
+            .or_insert(0usize) += 1;
+    }
 
     paths
         .into_iter()
@@ -43,8 +66,24 @@ pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
                 .file_stem()
                 .and_then(|stem| stem_counts.get(stem))
                 .is_some_and(|count| *count == 1);
+            let title_key = normalized_title(&display_stem(&path));
+            let title_is_unique = title_counts.get(&title_key).is_some_and(|count| *count == 1);
+            let title = game_title(relative, title_is_unique);
+            let title = if title_is_unique
+                || qualified_title_counts
+                    .get(&normalized_title(&title))
+                    .is_some_and(|count| *count == 1)
+            {
+                title
+            } else {
+                let extension = relative
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .unwrap_or("image");
+                format!("{title} ({extension})")
+            };
             Ok(GameEntry {
-                title: game_title(relative),
+                title,
                 path,
                 save_name_is_unique,
             })
@@ -52,6 +91,10 @@ pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
         .collect()
 }
 
+/// Recursively appends supported regular files found below `directory`.
+///
+/// `root` anchors the search tree, `directory` is the current directory, and
+/// `games` receives each matching file path. Directory read errors are returned.
 fn collect_games(root: &Path, directory: &Path, games: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(directory)
         .map_err(|error| format!("cannot read ROM directory {}: {error}", directory.display()))?;
@@ -70,6 +113,7 @@ fn collect_games(root: &Path, directory: &Path, games: &mut Vec<PathBuf>) -> Res
     Ok(())
 }
 
+/// Returns whether `path` has an extension accepted by the game library.
 fn is_supported_image(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
@@ -80,45 +124,63 @@ fn is_supported_image(path: &Path) -> bool {
         })
 }
 
-fn game_title(relative: &Path) -> String {
+/// Creates the menu title from a ROM's relative path.
+///
+/// A unique filename uses only its stem. Duplicate stems include the parent
+/// path and, if needed to distinguish entries in one directory, the extension.
+fn game_title(relative: &Path, title_is_unique: bool) -> String {
     let stem = relative
         .file_stem()
         .and_then(|name| name.to_str())
         .unwrap_or("Unknown game");
-    let parent_name = relative
-        .parent()
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str());
-    if parent_name.is_some_and(|parent| same_title(parent, stem)) {
-        return display_title(stem);
+    let title = display_title(stem);
+    if title_is_unique {
+        return title;
     }
 
-    let mut display_path = relative.to_path_buf();
-    display_path.set_extension("");
-    display_path
-        .components()
+    let parent = relative
+        .parent()
+        .into_iter()
+        .flat_map(Path::components)
         .filter_map(|component| component.as_os_str().to_str())
         .map(display_title)
         .collect::<Vec<_>>()
-        .join(" / ")
+        .join(" / ");
+    if parent.is_empty() {
+        let extension = relative
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("image");
+        format!("{title} ({extension})")
+    } else {
+        format!("{parent} / {title}")
+    }
 }
 
-fn same_title(left: &str, right: &str) -> bool {
-    let normalize = |value: &str| {
-        value
-            .chars()
-            .filter(|character| *character != '_' && !character.is_whitespace())
-            .flat_map(char::to_lowercase)
-            .collect::<String>()
-    };
-    normalize(left) == normalize(right)
+/// Gets a UTF-8 filename stem for title counting, with a fallback for other names.
+fn display_stem(path: &Path) -> String {
+    path.file_stem()
+        .and_then(|name| name.to_str())
+        .map(display_title)
+        .unwrap_or_else(|| "Unknown game".into())
 }
 
+/// Normalizes a display title for case- and separator-insensitive comparisons.
+fn normalized_title(title: &str) -> String {
+    title
+        .chars()
+        .filter(|character| *character != '_' && !character.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Replaces filename underscores with spaces for a readable menu label.
 fn display_title(title: &str) -> String {
     title.replace('_', " ")
 }
 
 #[cfg(test)]
+/// Tests game discovery and display-title generation.
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -126,9 +188,11 @@ mod tests {
 
     static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
 
+    /// Temporary directory removed when a library test completes.
     struct TestDirectory(PathBuf);
 
     impl TestDirectory {
+        /// Creates a uniquely named temporary directory for a test.
         fn new() -> Self {
             let nonce = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -145,6 +209,7 @@ mod tests {
     }
 
     impl Drop for TestDirectory {
+        /// Removes the temporary directory and reports cleanup failures.
         fn drop(&mut self) {
             if let Err(error) = fs::remove_dir_all(&self.0) {
                 eprintln!("cannot remove test directory {}: {error}", self.0.display());
@@ -165,10 +230,35 @@ mod tests {
         let games = scan_games(&root.0).unwrap();
         assert_eq!(games.len(), 2);
         assert_eq!(games[0].title, "MediEvil");
-        assert_eq!(games[1].title, "Other / Disc");
+        assert_eq!(games[1].title, "Disc");
         assert!(games.iter().all(|game| game.save_name_is_unique));
         assert!(games[0].path.ends_with("MediEvil/MediEvil.cue"));
         assert!(games[1].path.ends_with("Other/Disc.PBP"));
+    }
+
+    #[test]
+    fn uses_parent_path_only_for_duplicate_titles() {
+        let root = TestDirectory::new();
+        fs::create_dir_all(root.0.join("First")).unwrap();
+        fs::create_dir_all(root.0.join("Second")).unwrap();
+        fs::write(root.0.join("First/Disc.cue"), []).unwrap();
+        fs::write(root.0.join("Second/Disc.cue"), []).unwrap();
+
+        let games = scan_games(&root.0).unwrap();
+        assert_eq!(games[0].title, "First / Disc");
+        assert_eq!(games[1].title, "Second / Disc");
+    }
+
+    #[test]
+    fn uses_extension_when_duplicate_titles_share_a_parent_folder() {
+        let root = TestDirectory::new();
+        fs::create_dir_all(root.0.join("Game")).unwrap();
+        fs::write(root.0.join("Game/Disc.cue"), []).unwrap();
+        fs::write(root.0.join("Game/Disc.chd"), []).unwrap();
+
+        let games = scan_games(&root.0).unwrap();
+        assert_eq!(games[0].title, "Game / Disc (chd)");
+        assert_eq!(games[1].title, "Game / Disc (cue)");
     }
 
     #[test]

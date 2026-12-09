@@ -2,6 +2,7 @@
 
 use sdl2::audio::{AudioQueue, AudioSpecDesired};
 
+/// SDL-backed stereo audio output used by a libretro core.
 pub struct Audio {
     queue: Option<AudioQueue<i16>>,
     rate: u32,
@@ -10,6 +11,9 @@ pub struct Audio {
 }
 
 impl Audio {
+    /// Initializes SDL and opens audio output for `sample_rate`.
+    ///
+    /// Returns an error if SDL or the audio subsystem cannot be initialized.
     pub fn open(sample_rate: f64) -> Result<Self, String> {
         let sdl = sdl2::init().map_err(|error| format!("cannot initialize SDL: {error}"))?;
         let subsystem = sdl
@@ -25,6 +29,10 @@ impl Audio {
         Ok(audio)
     }
 
+    /// Configures stereo audio for a valid core sample rate.
+    ///
+    /// Reopening is avoided when the requested rate matches the active queue.
+    /// Invalid rates and audio device failures are returned as errors.
     pub fn configure(&mut self, sample_rate: f64) -> Result<(), String> {
         if !sample_rate.is_finite() || !(1000.0..=384_000.0).contains(&sample_rate) {
             return Err("invalid core audio sample rate".into());
@@ -49,6 +57,10 @@ impl Audio {
         Ok(())
     }
 
+    /// Queues interleaved stereo i16 samples for playback.
+    ///
+    /// Clears stale buffered audio after an overrun. An odd sample count or
+    /// unconfigured output is rejected.
     pub fn submit(&mut self, samples: &[i16]) -> Result<(), String> {
         if samples.len() % 2 != 0 {
             return Err("audio must contain interleaved stereo samples".into());

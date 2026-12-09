@@ -1,3 +1,5 @@
+//! Native entry point for the FlipCTL PS1 emulator.
+
 mod audio;
 mod display;
 mod game;
@@ -9,6 +11,7 @@ mod save;
 
 slint::include_modules!();
 
+/// Parses emulator directories from the command line and starts the preview.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() != 5 || args[0] != "--games" {

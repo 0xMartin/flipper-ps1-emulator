@@ -19,9 +19,11 @@ const MAX_AUDIO_SAMPLES: usize = 1024 * 1024 / 2;
 static IN_USE: AtomicBool = AtomicBool::new(false);
 static CALLBACKS: Mutex<Option<Callbacks>> = Mutex::new(None);
 
+/// Tracks one core's exclusive callback-state reservation.
 struct Reservation;
 
 impl Drop for Reservation {
+    /// Releases the single-core callback reservation.
     fn drop(&mut self) {
         IN_USE.store(false, Ordering::Release);
     }
@@ -29,6 +31,7 @@ impl Drop for Reservation {
 
 #[repr(C)]
 #[derive(Default)]
+/// Libretro system metadata returned to the host.
 struct SystemInfo {
     name: *const c_char,
     version: *const c_char,
@@ -39,6 +42,7 @@ struct SystemInfo {
 
 #[repr(C)]
 #[derive(Default)]
+/// Libretro base and maximum geometry dimensions.
 struct Geometry {
     base_width: u32,
     base_height: u32,
@@ -49,6 +53,7 @@ struct Geometry {
 
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
+/// Frame rate and audio sample rate reported or updated by a core.
 pub struct Timing {
     pub fps: f64,
     pub sample_rate: f64,
@@ -56,12 +61,14 @@ pub struct Timing {
 
 #[repr(C)]
 #[derive(Default)]
+/// Combined geometry and timing system information.
 struct AvInfo {
     geometry: Geometry,
     timing: Timing,
 }
 
 #[repr(C)]
+/// Libretro game metadata passed to `retro_load_game`.
 struct GameInfo {
     path: *const c_char,
     data: *const c_void,
@@ -70,12 +77,14 @@ struct GameInfo {
 }
 
 #[repr(C)]
+/// Libretro key/value variable used by core options.
 struct Variable {
     key: *const c_char,
     value: *const c_char,
 }
 
 #[derive(Debug)]
+/// One captured video frame copied out of a libretro callback.
 pub struct Frame {
     pub pixels: Vec<u8>,
     pub width: u32,
@@ -85,6 +94,7 @@ pub struct Frame {
 }
 
 #[derive(Debug)]
+/// Per-frame video, audio, shutdown, and timing updates.
 pub struct FrameResult {
     pub video: Option<Frame>,
     pub audio: Vec<i16>,
@@ -92,6 +102,7 @@ pub struct FrameResult {
     pub timing: Option<Timing>,
 }
 
+/// Shared callback state owned while a core library is loaded.
 struct Callbacks {
     system: CString,
     saves: CString,
@@ -105,6 +116,7 @@ struct Callbacks {
     error: Option<String>,
 }
 
+/// Runs a callback against shared core state, or returns `fallback` on lock failure.
 fn with_callbacks<T>(fallback: T, f: impl FnOnce(&mut Callbacks) -> T) -> T {
     match CALLBACKS.lock() {
         Ok(mut guard) => match guard.as_mut() {
@@ -118,6 +130,7 @@ fn with_callbacks<T>(fallback: T, f: impl FnOnce(&mut Callbacks) -> T) -> T {
     }
 }
 
+/// Handles libretro environment commands and records supported host capabilities.
 unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
     with_callbacks(false, |state| match command {
         7 => {
@@ -228,6 +241,7 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
     })
 }
 
+/// Copies a core video buffer into shared callback state.
 unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: usize) {
     if data.is_null() {
         return;
@@ -258,11 +272,13 @@ unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: 
     });
 }
 
+/// Forward one stereo sample pair to the callback audio batch handler.
 unsafe extern "C" fn audio(left: i16, right: i16) {
     let samples = [left, right];
     unsafe { audio_batch(samples.as_ptr(), 1) };
 }
 
+/// Appends interleaved i16 stereo frames to shared callback audio state.
 unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
     with_callbacks(0, |state| {
         if frames == 0 {
@@ -280,8 +296,10 @@ unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
     })
 }
 
+/// No-op libretro input poll callback.
 unsafe extern "C" fn input_poll() {}
 
+/// Returns the stored joypad bit for a standard libretro digital controller.
 unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     with_callbacks(0, |state| {
         if port == 0 && device == 1 && index == 0 && id < 16 && state.buttons & (1 << id) != 0 {
@@ -299,6 +317,7 @@ type SetAudioBatch = unsafe extern "C" fn(unsafe extern "C" fn(*const i16, usize
 type SetInputPoll = unsafe extern "C" fn(unsafe extern "C" fn());
 type SetInputState = unsafe extern "C" fn(unsafe extern "C" fn(u32, u32, u32, u32) -> i16);
 
+/// Dynamically loaded libretro entry points used by `Core`.
 struct Functions {
     set_environment: SetEnvironment,
     set_video: SetVideo,
@@ -320,6 +339,7 @@ struct Functions {
     memory_size: unsafe extern "C" fn(u32) -> usize,
 }
 
+/// Dynamically loaded libretro core with save and callback state.
 pub struct Core {
     functions: Functions,
     _library: Library,
@@ -333,12 +353,17 @@ pub struct Core {
     _reservation: Reservation,
 }
 
+/// Canonicalizes `path` and converts it to a NUL-free C string.
 fn absolute_cstring(path: &Path) -> Result<CString, String> {
     let path = fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     CString::new(path.as_os_str().as_bytes()).map_err(|_| "path contains a NUL byte".into())
 }
 
 impl Core {
+    /// Loads and initializes one libretro core for a ROM and host directories.
+    ///
+    /// Requires an existing regular ROM and existing system/save directories.
+    /// Returns an error for invalid libraries, metadata, or callback setup.
     pub fn load(core: &Path, rom: &Path, system: &Path, saves: &Path) -> Result<Self, String> {
         if !rom.is_file() {
             return Err(format!("ROM is not a regular file: {}", rom.display()));
@@ -486,6 +511,7 @@ impl Core {
         Ok(host)
     }
 
+    /// Returns the first pending libretro callback error, if any.
     fn check_error(&self) -> Result<(), String> {
         let guard = CALLBACKS
             .lock()
@@ -496,6 +522,9 @@ impl Core {
         }
     }
 
+    /// Executes one core frame and transfers captured video and interleaved stereo audio.
+    ///
+    /// `buttons` is a libretro joypad bit mask for player one.
     pub fn run_frame(&mut self, buttons: u16) -> Result<FrameResult, String> {
         self.check_error()?;
         {
@@ -522,6 +551,9 @@ impl Core {
         })
     }
 
+    /// Restores SRAM and serialized state from validated save files.
+    ///
+    /// Missing save files leave the corresponding core state unchanged.
     pub fn restore(&mut self, paths: &SavePaths) -> Result<(), String> {
         let sram_size = unsafe { (self.functions.memory_size)(0) };
         let state_size = unsafe { (self.functions.serialize_size)() };
@@ -544,6 +576,9 @@ impl Core {
         self.check_error()
     }
 
+    /// Persists core SRAM and serialized state atomically.
+    ///
+    /// Save components are omitted when the core reports a zero-size buffer.
     pub fn persist(&mut self, paths: &SavePaths) -> Result<(), String> {
         self.check_error()?;
         let sram_size = unsafe { (self.functions.memory_size)(0) };
@@ -581,6 +616,7 @@ impl Core {
     }
 }
 
+/// Checks that libretro timing values are finite and within host-supported bounds.
 fn valid_timing(timing: Timing) -> bool {
     timing.fps.is_finite()
         && timing.fps > 0.0
@@ -590,6 +626,7 @@ fn valid_timing(timing: Timing) -> bool {
 }
 
 impl Drop for Core {
+    /// Unloads the game and deinitializes the core, then clears shared callbacks.
     fn drop(&mut self) {
         unsafe {
             if self.loaded {
@@ -607,15 +644,18 @@ impl Drop for Core {
 }
 
 #[cfg(all(test, target_os = "linux"))]
+/// Exercises core loading, callbacks, frames, and save restoration on Linux.
 mod tests {
     use super::*;
     use std::path::PathBuf;
     use std::process::Command;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    /// Temporary test directory removed when the fixture is dropped.
     struct Fixture(PathBuf);
 
     impl Drop for Fixture {
+        /// Removes the temporary core-test directory.
         fn drop(&mut self) {
             if let Err(error) = fs::remove_dir_all(&self.0) {
                 eprintln!("cannot remove test fixture {}: {error}", self.0.display());

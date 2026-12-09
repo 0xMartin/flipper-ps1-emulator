@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+/// Paths and save-layout settings required to start an emulation worker.
 pub struct Paths {
     pub core: PathBuf,
     pub rom: PathBuf,
@@ -22,22 +23,26 @@ pub struct Paths {
 }
 
 #[derive(Default)]
+/// Latest data and status published by the emulation worker.
 pub struct Update {
     pub frame: Option<Vec<u8>>,
     pub status: Option<Status>,
 }
 
+/// Terminal status changes emitted by the emulation worker.
 pub enum Status {
     Error(String),
     SaveFailed(String),
     Saved,
 }
 
+/// Commands for resolving a failed save attempt.
 enum Command {
     RetrySave,
     Discard,
 }
 
+/// Background libretro host connected to the UI through shared state and channels.
 pub struct Game {
     pub buttons: Arc<Mutex<Buttons>>,
     updates: Arc<Mutex<Update>>,
@@ -47,6 +52,10 @@ pub struct Game {
 }
 
 impl Game {
+    /// Starts the emulation thread and returns its shared UI handle.
+    ///
+    /// Loading failures are reported by the worker as status updates or during
+    /// startup if the worker thread itself cannot be created.
     pub fn start(paths: Paths) -> Result<Self, String> {
         let buttons = Arc::new(Mutex::new(Buttons::default()));
         let updates = Arc::new(Mutex::new(Update::default()));
@@ -83,6 +92,7 @@ impl Game {
         })
     }
 
+    /// Atomically removes and returns the latest pending frame and status.
     pub fn take_update(&self) -> Result<Update, String> {
         let mut update = self
             .updates
@@ -91,16 +101,19 @@ impl Game {
         Ok(std::mem::take(&mut *update))
     }
 
+    /// Requests cooperative shutdown of the emulation loop.
     pub fn request_stop(&self) {
         self.stop.store(true, Ordering::Release);
     }
 
+    /// Asks the worker to retry a failed save.
     pub fn retry_save(&self) -> Result<(), String> {
         self.commands
             .send(Command::RetrySave)
             .map_err(|error| format!("cannot retry save: {error}"))
     }
 
+    /// Asks the worker to exit without saving.
     pub fn discard(&self) -> Result<(), String> {
         self.commands
             .send(Command::Discard)
@@ -109,6 +122,7 @@ impl Game {
 }
 
 impl Drop for Game {
+    /// Stops the worker and joins it before releasing the handle.
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         let _ = self.commands.send(Command::Discard);
@@ -120,6 +134,7 @@ impl Drop for Game {
     }
 }
 
+/// Runs the core, audio, display, restore, and save lifecycle in a worker thread.
 fn run(
     paths: Paths,
     buttons: &Mutex<Buttons>,

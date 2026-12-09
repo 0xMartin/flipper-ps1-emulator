@@ -15,12 +15,14 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+/// UI state of the currently selected game.
 enum Phase {
     Running,
     Saving,
     SaveFailed,
 }
 
+/// Top-level paths used to scan and launch the game library.
 pub struct Paths {
     pub core: PathBuf,
     pub roms: PathBuf,
@@ -28,6 +30,7 @@ pub struct Paths {
     pub saves: PathBuf,
 }
 
+/// Shared UI state, selection, and active game lifecycle.
 struct State {
     paths: Paths,
     games: Vec<GameEntry>,
@@ -37,6 +40,7 @@ struct State {
     close_after_save: bool,
 }
 
+/// Creates the Slint window, wires input and polling, and runs the preview loop.
 pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     let games = scan_games(&paths.roms).map_err(std::io::Error::other)?;
     let selected = 0;
@@ -124,6 +128,7 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     Ok(result?)
 }
 
+/// Routes library navigation or forwards key state to a running game.
 fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: bool) {
     let mut state = state.borrow_mut();
     if state.game.is_none() {
@@ -188,6 +193,7 @@ fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: b
     }
 }
 
+/// Starts the currently selected library entry in the game worker.
 fn launch_selected(window: &GameWindow, state: &mut State) {
     let Some(entry) = state.games.get(state.selected) else {
         return;
@@ -222,6 +228,7 @@ fn launch_selected(window: &GameWindow, state: &mut State) {
     }
 }
 
+/// Stops emulation and transitions the UI to the saving state.
 fn request_save(window: &GameWindow, state: &mut State) {
     if let Some(game) = state.game.as_ref() {
         game.request_stop();
@@ -231,6 +238,7 @@ fn request_save(window: &GameWindow, state: &mut State) {
     }
 }
 
+/// Handles window close requests and return-to-library behavior.
 fn close_or_quit(window: &GameWindow, state: &Rc<RefCell<State>>) {
     let mut state = state.borrow_mut();
     if state.game.is_some() {
@@ -257,6 +265,7 @@ fn close_or_quit(window: &GameWindow, state: &Rc<RefCell<State>>) {
     }
 }
 
+/// Copies the latest game frame and status into the Slint window.
 fn poll_game(window: &GameWindow, state: &Rc<RefCell<State>>) {
     let mut state = state.borrow_mut();
     let Some(game) = state.game.as_ref() else {
@@ -298,6 +307,7 @@ fn poll_game(window: &GameWindow, state: &Rc<RefCell<State>>) {
     }
 }
 
+/// Releases the active game and restores the library view with a message.
 fn return_to_library(window: &GameWindow, state: &mut State, message: &str) {
     state.game.take();
     state.phase = Phase::Running;
@@ -311,6 +321,7 @@ fn return_to_library(window: &GameWindow, state: &mut State, message: &str) {
     });
 }
 
+/// Updates the library's selected row and scrolling position.
 fn update_selection(window: &GameWindow, state: &State) {
     window.set_selected(if state.games.is_empty() {
         -1
@@ -320,21 +331,25 @@ fn update_selection(window: &GameWindow, state: &State) {
     window.set_scroll(scroll_for(state.selected));
 }
 
+/// Returns a stable four-row-overscroll offset for a selected library index.
 fn scroll_for(selected: usize) -> i32 {
     selected.saturating_sub(4) as i32
 }
 
+/// Hides the preview window, reporting any close failure.
 fn hide(window: &GameWindow) {
     if let Err(error) = window.hide() {
         eprintln!("Cannot close PS1 preview: {error}");
     }
 }
 
+/// Creates a blank 256×144 RGB image.
 fn blank_frame() -> Image {
     let buffer = SharedPixelBuffer::<Rgb8Pixel>::new(WIDTH as u32, HEIGHT as u32);
     Image::from_rgb8(buffer)
 }
 
+/// Converts a 6-bit grayscale level buffer into an RGB Slint image.
 fn image(levels: &[u8]) -> Image {
     let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(WIDTH as u32, HEIGHT as u32);
     for (pixel, &level) in buffer.make_mut_slice().iter_mut().zip(levels) {

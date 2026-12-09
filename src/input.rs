@@ -3,12 +3,14 @@
 use flipctl_app::Key;
 
 #[derive(Default)]
+/// Tracks physical button state and short taps across libretro frames.
 pub struct Buttons {
     held: u16,
     pending: u16,
 }
 
 impl Buttons {
+    /// Updates one physical key's held state and remembers newly pressed buttons.
     pub fn update(&mut self, key: Key, down: bool) {
         let previous = self.joypad();
         let bit = match key {
@@ -32,6 +34,7 @@ impl Buttons {
         self.pending |= self.joypad() & !previous;
     }
 
+    /// Returns the current joypad state, retaining presses too brief for a frame.
     pub fn consume(&mut self) -> u16 {
         // Preserve taps that begin and end between two libretro frames.
         let value = self.joypad() | self.pending;
@@ -39,11 +42,13 @@ impl Buttons {
         value
     }
 
+    /// Clears held and pending button state.
     pub fn clear(&mut self) {
         self.held = 0;
         self.pending = 0;
     }
 
+    /// Maps physical held buttons to the libretro joypad bit mask.
     fn joypad(&self) -> u16 {
         let pressed = |bit: u32| self.held & (1_u16 << bit) != 0;
         let mut result = 0;
@@ -65,6 +70,7 @@ impl Buttons {
 }
 
 #[cfg(test)]
+/// Tests for physical-to-libretro button mapping and tap retention.
 mod tests {
     use super::*;
 

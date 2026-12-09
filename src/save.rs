@@ -8,12 +8,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
+/// Paths to an emulator's SRAM and serialized-state save files.
 pub struct SavePaths {
     pub sram: PathBuf,
     pub state: PathBuf,
 }
 
 impl SavePaths {
+    /// Derives save paths from the ROM and save directory layout.
+    ///
+    /// Unique names use the ROM stem; duplicate names preserve relative ROM
+    /// directories. An ROM outside `roms_directory` is rejected.
     pub fn new(
         rom: &Path,
         roms_directory: &Path,
@@ -44,6 +49,9 @@ impl SavePaths {
     }
 }
 
+/// Reads an optional save only when it exists and has the exact expected size.
+///
+/// Missing files return `None`; malformed or inaccessible files return an error.
 pub fn read_optional(path: &Path, expected_size: usize) -> Result<Option<Vec<u8>>, String> {
     let mut file = match fs::File::open(path) {
         Ok(file) => file,
@@ -65,6 +73,10 @@ pub fn read_optional(path: &Path, expected_size: usize) -> Result<Option<Vec<u8>
     Ok(Some(data))
 }
 
+/// Writes save data through a unique temporary file and atomic rename.
+///
+/// The parent directory is created as needed. Temporary files are cleaned up
+/// after a failed write or rename.
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| {
@@ -102,6 +114,7 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
 }
 
 #[cfg(test)]
+/// Tests save path derivation and atomic replacement.
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -109,9 +122,11 @@ mod tests {
 
     static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
 
+    /// Temporary directory that removes itself after the test fixture is dropped.
     struct TestDirectory(PathBuf);
 
     impl TestDirectory {
+        /// Creates an isolated temporary test directory.
         fn new() -> Self {
             let nonce = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -128,6 +143,7 @@ mod tests {
     }
 
     impl Drop for TestDirectory {
+        /// Removes the temporary directory after the test fixture leaves scope.
         fn drop(&mut self) {
             if let Err(error) = fs::remove_dir_all(&self.0) {
                 eprintln!("cannot remove test directory {}: {error}", self.0.display());
