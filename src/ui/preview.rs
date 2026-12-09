@@ -269,9 +269,9 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
                 0 => launch_selected(window, state, true, false),
                 1 => launch_selected(window, state, false, false),
                 2 => enter_page(window, state, Page::Input),
-                3 => enter_page(window, state, Page::Saves),
-                4 => enter_page(window, state, Page::Display),
-                5 => start_layout_test(window, state),
+                3 => start_layout_test(window, state),
+                4 => enter_page(window, state, Page::Saves),
+                5 => enter_page(window, state, Page::Display),
                 6 => {
                     state.page = Page::Library;
                     state.menu_selected = state.selected;
@@ -343,26 +343,26 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
         },
         Page::Display => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 5),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 4),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
             Key::Edit => reset_display(window, state),
             Key::Left | Key::Right if state.menu_selected < 4 => {
                 adjust_display(window, state, key == Key::Right);
             }
             Key::Ok | Key::Run if state.menu_selected == 4 => {
-                return_to_detail_page(window, state, 4);
+                return_to_detail_page(window, state, 5);
             }
             _ => {}
         },
         Page::Saves => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 5),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 3),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 4),
             Key::Ok | Key::Run if state.menu_selected == 3 => {
                 state.page = Page::ConfirmDelete;
                 state.menu_selected = 0;
                 refresh_menu(window, state);
             }
             Key::Ok | Key::Run if state.menu_selected == 4 => {
-                return_to_detail_page(window, state, 3);
+                return_to_detail_page(window, state, 4);
             }
             _ => {}
         },
@@ -403,7 +403,7 @@ fn handle_layout_test_key(window: &GameWindow, state: &mut State, key: Key, down
     if key == Key::Back {
         if down {
             state.test_buttons = None;
-            return_to_detail_page(window, state, 5);
+            return_to_detail_page(window, state, 3);
         }
         return;
     }
@@ -425,7 +425,7 @@ fn refresh_layout_test(window: &GameWindow, state: &mut State) {
         Ok(image) => window.set_controller(image),
         Err(error) => {
             state.test_buttons = None;
-            return_to_detail_page(window, state, 5);
+            return_to_detail_page(window, state, 3);
             set_notice(window, state, error);
         }
     }
@@ -661,9 +661,9 @@ fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 row("Continue", &profile.last_played_label()),
                 row("Start New Session", "SRAM only"),
                 row("Edit input layout", ""),
+                row("Test layout", ""),
                 row("Manage saves", ""),
                 row("Display settings", ""),
-                row("Test layout", ""),
                 row("Back to Games", ""),
             ]
         }
@@ -1254,7 +1254,24 @@ mod tests {
         state.profile_paths[0] = path.clone();
 
         state.page = Page::Detail;
-        state.menu_selected = 5;
+        let rows = menu_rows(&state).unwrap();
+        assert_eq!(rows[2].label.as_str(), "Edit input layout");
+        assert_eq!(rows[3].label.as_str(), "Test layout");
+        assert_eq!(rows[4].label.as_str(), "Manage saves");
+        assert_eq!(rows[5].label.as_str(), "Display settings");
+
+        let game_path = state.games[0].path.clone();
+        state.games[0].path = state.paths.roms.join("game.cue");
+        for (selection, page) in [(4, Page::Saves), (5, Page::Display)] {
+            state.menu_selected = selection;
+            handle_menu_key(&window, &mut state, Key::Ok);
+            assert!(state.page == page);
+            handle_menu_key(&window, &mut state, Key::Back);
+            assert!(state.page == Page::Detail);
+            assert_eq!(state.menu_selected, selection);
+        }
+        state.games[0].path = game_path;
+        state.menu_selected = 3;
         let saved_profile = fs::read(&path).unwrap();
         state.profiles[0]
             .input
@@ -1285,7 +1302,7 @@ mod tests {
         assert!(!window.get_showing_layout_test());
         assert!(state.test_buttons.is_none());
         assert!(state.page == Page::Detail);
-        assert_eq!(state.menu_selected, 5);
+        assert_eq!(state.menu_selected, 3);
         assert_eq!(fs::read(&path).unwrap(), saved_profile);
 
         state.page = Page::Detail;
