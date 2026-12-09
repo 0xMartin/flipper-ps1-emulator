@@ -15,14 +15,14 @@ native library. Games, BIOS and core are not included.
 
 ## Local Docker preview
 
-Requires Docker, curl, zstd and (for audio) FFmpeg/ffplay. First import the
-official Flipper OS image with `./scripts/import-os.sh` if the Docker image
-`flipper-os-local:latest` does not already exist. This downloads build 2515,
-checks its SHA-256, expands a 6 GiB image under `build/`, and uses a privileged
-helper container to read its filesystem. It does not boot the OS.
-Import can take several minutes; wait for `Imported flipper-os-local:latest`.
-If interrupted, rerun the import script: it verifies and reuses a complete
-disk image. If verification fails, move that image aside and rerun it.
+Requires Python 3, Docker and curl; zstd is needed for the initial OS import,
+and FFmpeg/ffplay for host audio. The managed launcher can start installed
+Docker Desktop on macOS and asks before installing missing tools with Homebrew.
+On first use it asks before importing the official Flipper OS image. The
+import downloads build 2515, verifies its SHA-256, expands a 6 GiB image under
+`build/` and uses a privileged helper container to read its filesystem; it
+does not boot the OS. An interrupted import can be retried; the script
+verifies and reuses a complete disk image.
 
 Place an ARM64 `pcsx_rearmed_libretro.so` in `build/cores/`, BIOS files in
 `system/` and games in `roms/`. The library searches recursively for CUE, CHD,
@@ -58,12 +58,21 @@ shoulder highlights; the stick highlights represent L3/R3 presses, not analog
 movement.
 
 ```sh
-./scripts/build.sh         # tests and builds the ARM64 AppImage
-./scripts/run-emulator.sh  # starts FlipCTL and opens Flipper PS1
-./scripts/audio.sh         # optional: play audio on the host
+./scripts/build.sh --build     # tests and builds the ARM64 AppImage (default)
+./scripts/build.sh --emulator  # builds and starts a managed FlipCTL preview
 ```
 
-Open http://localhost:18899/. To start FlipCTL without the app, use
+The managed launcher keeps running until `quit` or Ctrl+C. It starts host
+audio automatically when available and warns if audio fails. Enter `help` for
+commands; `status` shows the URL, `logs` prints recent container logs, and
+`reload` builds and restarts the app without restarting the container.
+**Reload, quit and Ctrl+C can terminate a running game and lose unsaved
+progress.** Save and leave the game first when needed. The launcher stops only
+the container it created; it refuses to take over an existing container.
+If the port is occupied, set a free `FLIPPER_PORT`.
+
+Open http://localhost:18899/ by default. To start FlipCTL without the managed
+launcher or the app, use
 `./scripts/run-emulator.sh --ui-only`. `FLIPPER_PORT` and `FLIPPER_CONTAINER`
 select a different port and container name. `PS1_CORE`, `PS1_ROMS_DIR`,
 `PS1_SYSTEM_DIR` and `PS1_SAVE_DIR` override the default absolute host paths.
@@ -77,7 +86,7 @@ stopping the container with `docker stop flipper-ps1`; the launcher will not
 replace an existing container. Audio is played by the host, not streamed to
 the browser.
 
-### Deploy code changes
+### Legacy deployment
 
 If the emulator is running, first press **Back** in the game and wait for the
 game page to reappear and progress to save. Then run
@@ -89,9 +98,9 @@ select the game.
 
 The rebuild does not touch the running container or its saves, and restarting
 keeps saves in `saves/flipper-ps1/`. If `FLIPPER_CONTAINER` or `FLIPPER_PORT`
-was customized, use that container name and port instead. There is no live
-reload; repeat this command after each code change. If no emulator container is
-running, the script builds and launches one without waiting for confirmation.
+was customized, use that container name and port instead. This legacy command
+restarts the container; the managed launcher's `reload` instead keeps it
+running.
 
 ## Flipper OS
 

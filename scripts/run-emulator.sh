@@ -35,6 +35,7 @@ if [[ "$mode" == --deploy ]]; then
         -e PS1_SYSTEM_DIR=/inputs/system -e PS1_SAVE_DIR=/saves)
 fi
 docker run -d --rm --name "$name" --label org.flipper-ps1.runtime=1 \
+    --label "org.flipper-workflow.session=${FLIPPER_SESSION_ID:-}" \
     --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
     --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=512m \
     --tmpfs /run:rw,nosuid,nodev,mode=755,size=16m \
