@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+appdir=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
+base=${PS1_DATA_DIR:-"$HOME/PS1"}
+core=${PS1_CORE:-"$base/cores/pcsx_rearmed_libretro.so"}
+roms=${PS1_ROMS_DIR:-"$base/roms"}
+system=${PS1_SYSTEM_DIR:-"$base/system"}
+saves=${PS1_SAVE_DIR:-"$base/saves"}
+if [ "${1:-}" = "--init" ]; then
+    if [ "$#" -ne 1 ]; then
+        echo "Usage: $0 --init" >&2
+        exit 2
+    fi
+    exec "$appdir/flipper-ps1" --init "$core" "$roms" "$system" "$saves"
+fi
+mkdir -p "$saves"
+exec "$appdir/flipper-ps1" --games "$core" "$roms" "$system" "$saves"

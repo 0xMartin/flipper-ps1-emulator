@@ -1,0 +1,4 @@
+name = "Flipper PS1"
+wayland = "./AppRun"
+folder = "Games"
+back_leaves = false

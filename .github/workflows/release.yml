@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without the leading v (e.g. 0.1.0)"
+        description: "Release version without v (e.g. 0.1.0)"
         required: true
         type: string
       prerelease:
-        description: "Mark the release as a pre-release"
+        description: "Mark as pre-release"
         required: false
         type: boolean
         default: false
@@ -18,74 +18,26 @@ permissions:
 
 jobs:
   release:
-    name: Build linux-arm64 and release
-    # Flipper One target platform (Linux aarch64). Requires GitHub-hosted
-    # arm64 runners, available for public repositories.
     runs-on: ubuntu-24.04-arm
     steps:
-      - name: Check out sources
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          if ! [[ "${{ inputs.version }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid version: '${{ inputs.version }}'. Use e.g. 0.1.0 or 0.1.0-rc.1." >&2
-            exit 1
-          fi
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build libsdl2-dev
-
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
-
-      - name: Package
-        run: |
-          name="flipperone-ps1-emulator-${{ inputs.version }}-linux-arm64"
-          mkdir -p "dist/$name"
-          cp build/flipperone-ps1-emulator "dist/$name/"
-          cp README.md "dist/$name/"
-          cp -R docs "dist/$name/docs"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
-
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || exit 1
+      - name: Test and build AppImage
+        run: ./scripts/build.sh
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          tag="v${{ inputs.version }}"
-          prerelease_flag=""
-          if [ "${{ inputs.prerelease }}" = "true" ]; then
-            prerelease_flag="--prerelease"
-          fi
-          cat > notes.md <<'EOF'
-          Automated release built from this repository's sources.
-
-          ## Artifacts
-
-          - `...-linux-arm64.tar.gz`: Linux aarch64 build for the Flipper One
-            target platform, with a SHA-256 checksum file.
-
-          ## Notes
-
-          - The binary dynamically links SDL2; install it first
-            (`libsdl2-2.0-0` on Debian/Ubuntu).
-          - The Flipper hardware backend is still a nonfunctional scaffold; this
-            build currently runs the SDL2 simulator backend only.
-          - No emulator cores, BIOS files or games are included. See the setup
-            guide in `docs/setup/README.md`.
-          EOF
-          gh release create "$tag" \
-            --target "$GITHUB_SHA" \
-            --title "flipperone-ps1-emulator $tag" \
-            --notes-file notes.md \
-            $prerelease_flag \
-            dist/*.tar.gz dist/*.tar.gz.sha256
+          sha256sum build/flipper-ps1-aarch64.fap.AppImage > build/flipper-ps1-aarch64.fap.AppImage.sha256
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" \
+            --title "Flipper PS1 v$VERSION" \
+            --notes "Flipper PS1 for Flipper OS. Core, BIOS and games are not included." \
+            "${flags[@]}" build/flipper-ps1-aarch64.fap.AppImage build/flipper-ps1-aarch64.fap.AppImage.sha256

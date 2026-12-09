@@ -1,0 +1,66 @@
+import { Shell } from "@app/shell.slint";
+import { MenuBody, ListItem } from "@flipctl/list.slint";
+
+export { ListItem }
+
+export component GameWindow inherits Shell {
+    in property <image> frame;
+    in property <string> message;
+    in property <[ListItem]> items;
+    in property <int> selected;
+    in property <int> scroll;
+    in property <string> breadcrumb;
+    in property <[string]> button-labels;
+    in property <bool> showing-game;
+    callback keyed(string, bool);
+    callback input-focus-lost();
+
+    init => {
+        game-focus.focus();
+    }
+
+    key(text, down) => {
+        root.keyed(text, down);
+    }
+
+    if root.showing-game: Image {
+        width: 100%;
+        height: 100%;
+        source: root.frame;
+        image-fit: fill;
+        image-rendering: pixelated;
+    }
+
+    if !root.showing-game: MenuBody {
+        items: root.items;
+        total: root.items.length;
+        selected: root.selected;
+        scroll: root.scroll;
+        breadcrumb: root.breadcrumb;
+        real_frame: true;
+        buttons: root.button-labels;
+    }
+
+    if root.showing-game && root.message != "": Rectangle {
+        width: 100%;
+        height: 100%;
+        background: black;
+        Text {
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            height: parent.height - 16px;
+            text: root.message;
+            color: white;
+            wrap: word-wrap;
+        }
+    }
+
+    game-focus := FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-lost => {
+            root.input-focus-lost();
+        }
+    }
+}
