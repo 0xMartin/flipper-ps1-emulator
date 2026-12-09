@@ -1,4 +1,5 @@
 name = "Flipper PS1"
+icon = "ps1.png"
 wayland = "./AppRun"
 folder = "Games"
 back_leaves = false
