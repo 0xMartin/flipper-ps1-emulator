@@ -264,19 +264,11 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
                 state.notice = None;
                 refresh_menu(window, state);
             }
-            Key::Ok | Key::Run if state.menu_selected == 16 => {
-                let old = state.profiles[state.selected];
-                state.profiles[state.selected].input = InputLayout::default();
-                if let Err(error) = save_profile(state, state.selected) {
-                    state.profiles[state.selected] = old;
-                    set_notice(window, state, error);
-                } else {
-                    set_notice(window, state, "Default input layout restored");
-                }
-            }
+            Key::Ok | Key::Run if state.menu_selected == 16 => reset_input(window, state),
             Key::Ok | Key::Run if state.menu_selected == 17 => {
                 return_to_detail_page(window, state, 2);
             }
+            Key::View => reset_input(window, state),
             Key::Edit if state.menu_selected < 16 => {
                 let old = state.profiles[state.selected];
                 if let Err(error) = state.profiles[state.selected]
@@ -664,7 +656,7 @@ fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
     let labels: [&str; 5] = match page {
         Page::Library => ["Quit", "", "", "", "Open"],
         Page::Detail => ["Back", "", "", "", "Select"],
-        Page::Input => ["Back", "", "", "Clear", "Capture"],
+        Page::Input => ["Back", "Reset", "", "Clear", "Capture"],
         Page::Display => ["Back", "", "", "Reset", "Adjust"],
         Page::Saves => ["Back", "", "", "", "Select"],
         Page::ConfirmDelete => ["Cancel", "", "", "", "Delete"],
@@ -675,6 +667,21 @@ fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
             .map(|label| slint::SharedString::from(*label))
             .collect::<Vec<_>>(),
     ))
+}
+
+/// Restores and persists the default input layout for the selected game.
+///
+/// `window` displays the result and `state` owns the selected game's profile.
+fn reset_input(window: &GameWindow, state: &mut State) {
+    let index = state.selected;
+    let old = state.profiles[index];
+    state.profiles[index].input = InputLayout::default();
+    if let Err(error) = save_profile(state, index) {
+        state.profiles[index] = old;
+        set_notice(window, state, error);
+    } else {
+        set_notice(window, state, "Default input layout restored");
+    }
 }
 
 /// Adjusts the selected per-game display setting and saves it atomically.

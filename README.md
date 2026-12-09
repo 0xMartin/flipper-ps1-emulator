@@ -80,9 +80,12 @@ D-pad to select a game and **OK** or **Run** to open its game page. **Continue**
 restores SRAM and savestate; **Start New Session** keeps SRAM but skips the old
 savestate. **Back** from a game saves and returns to its game page. The
 input editor captures a key for the selected PS1 control; hold **PTT** while
-pressing a key to assign it to the modifier layer, and press **Edit** to clear
-an assignment. Display settings are adjusted with left/right; **Edit** resets
-them to defaults. Deleting SRAM and savestate files requires confirmation.
+pressing a key to assign it to the modifier layer. Assigning an already-used
+key and modifier combination clears its previous assignment; the same key can
+still be used separately with and without **PTT**. Press **Edit** to clear one
+assignment or **View** (Reset) to restore the default layout for this game.
+Display settings are adjusted with left/right; **Edit** resets them to
+defaults. Deleting SRAM and savestate files requires confirmation.
 
 The Docker preview runs FlipCTL in a container, not a full RK3576/RP2350
 emulation. Physical hardware support has not yet been verified.

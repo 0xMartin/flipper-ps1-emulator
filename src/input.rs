@@ -173,12 +173,21 @@ impl InputLayout {
     }
 
     /// Sets or clears one zero-based libretro joypad button assignment.
+    ///
+    /// Assigning a binding clears the same key and PTT combination from other
+    /// controls. An invalid button index leaves the layout unchanged.
     pub fn set_binding(&mut self, button: usize, binding: Option<Binding>) -> Result<(), String> {
-        let slot = self
-            .bindings
-            .get_mut(button)
-            .ok_or_else(|| format!("invalid libretro button index: {button}"))?;
-        *slot = binding;
+        if button >= self.bindings.len() {
+            return Err(format!("invalid libretro button index: {button}"));
+        }
+        if let Some(binding) = binding {
+            for slot in &mut self.bindings {
+                if *slot == Some(binding) {
+                    *slot = None;
+                }
+            }
+        }
+        self.bindings[button] = binding;
         Ok(())
     }
 
@@ -389,6 +398,36 @@ mod tests {
         let mut keys = Buttons::with_layout(layout);
         keys.update(Key::View, true);
         assert_eq!(keys.consume(), 1);
+    }
+
+    #[test]
+    fn assigning_a_binding_unbinds_its_previous_control_but_keeps_other_layer() {
+        let mut layout = InputLayout::default();
+        let plain = Binding {
+            key: PhysicalKey::Ok,
+            ptt: false,
+        };
+        let modified = Binding {
+            key: PhysicalKey::Ok,
+            ptt: true,
+        };
+        layout.set_binding(8, Some(plain)).unwrap();
+        assert_eq!(layout.binding(0), None);
+        assert_eq!(layout.binding(8), Some(plain));
+        assert_eq!(layout.binding(13), Some(modified));
+
+        layout.set_binding(9, Some(modified)).unwrap();
+        assert_eq!(layout.binding(13), None);
+        assert_eq!(layout.binding(9), Some(modified));
+        assert_eq!(layout.binding(8), Some(plain));
+        assert_eq!(InputLayout::decode(&layout.encode()).unwrap(), layout);
+
+        layout.set_binding(9, Some(modified)).unwrap();
+        layout.set_binding(0, None).unwrap();
+        assert_eq!(layout.binding(9), Some(modified));
+        let before = layout;
+        assert!(layout.set_binding(16, Some(plain)).is_err());
+        assert_eq!(layout, before);
     }
 
     #[test]
