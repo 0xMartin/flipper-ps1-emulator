@@ -1,4 +1,4 @@
-//! Checks game files and reports likely BIOS issues before starting a core.
+//! Checks game files and reports possible BIOS issues before starting a core.
 
 use std::ffi::OsStr;
 use std::fs::{self, File};

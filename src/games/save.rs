@@ -1,4 +1,4 @@
-//! Save naming and atomic file replacement.
+//! Save file naming and atomic file replacement.
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};

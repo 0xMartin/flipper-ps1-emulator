@@ -4,6 +4,14 @@ PlayStation 1 frontend for Flipper OS using FlipCTL and an external libretro
 PCSX-ReARMed core. The application is written in Rust; the core is a separate
 native library. Games, BIOS and core are not included.
 
+## Source structure
+
+- `src/emulation/` contains the libretro host and the game, input, display, and
+  audio runtime.
+- `src/games/` contains ROM discovery, launch checks, profiles, and save files.
+- `src/ui/` contains the FlipCTL menu and Slint UI.
+- `src/test_support/` contains shared test fixtures.
+
 ## Local Docker preview
 
 Requires Docker, curl, zstd and (for audio) FFmpeg/ffplay. First import the

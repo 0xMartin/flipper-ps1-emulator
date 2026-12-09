@@ -1,10 +1,10 @@
 //! Runs the native core off the UI thread and publishes only the latest frame.
 
-use crate::audio::Audio;
-use crate::display::{Pipeline, Settings};
-use crate::input::{Buttons, InputLayout};
-use crate::libretro::Core;
-use crate::save::SavePaths;
+use super::audio::Audio;
+use super::display::{Pipeline, Settings};
+use super::input::{Buttons, InputLayout};
+use super::libretro::Core;
+use crate::games::save::SavePaths;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
