@@ -25,8 +25,9 @@ savestate, which is replaced the next time the game is saved. The game page
 also opens per-game input, display, and save settings. Input bindings are
 captured by selecting a control and pressing **OK** or **Run**, then pressing
 the desired physical key; hold **PTT** with that key to bind the modifier
-layer. **Edit** clears the selected binding. Display values use left/right;
-save deletion requires a second confirmation. Per-game settings and play
+layer. **Edit** clears the selected binding, or resets display settings to
+defaults when on the display page. Display values use left/right; save deletion
+requires a second confirmation. Per-game settings and play
 history are stored under the hidden `.profiles/` directory inside the save
 directory.
 
@@ -88,8 +89,8 @@ restores SRAM and savestate; **Start New Session** keeps SRAM but skips the old
 savestate. **Back** from a game saves and returns to its game page. The
 input editor captures a key for the selected PS1 control; hold **PTT** while
 pressing a key to assign it to the modifier layer, and press **Edit** to clear
-an assignment. Display settings are adjusted with left/right. Deleting SRAM
-and savestate files requires confirmation.
+an assignment. Display settings are adjusted with left/right; **Edit** resets
+them to defaults. Deleting SRAM and savestate files requires confirmation.
 
 The Docker preview runs FlipCTL in a container, not a full RK3576/RP2350
 emulation. Physical hardware support has not yet been verified.

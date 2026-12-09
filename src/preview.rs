@@ -1,6 +1,6 @@
 //! FlipCTL game library, per-game settings pages, and fullscreen libretro preview.
 
-use crate::display::{HEIGHT, WIDTH};
+use crate::display::{Settings, HEIGHT, WIDTH};
 use crate::game::{Game, Paths as GamePaths, Status};
 use crate::input::{Binding, InputLayout, PhysicalKey, BUTTON_LABELS};
 use crate::library::{scan_games, GameEntry};
@@ -296,6 +296,7 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
         Page::Display => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 5),
             Key::Back | Key::Escape => return_to_detail_page(window, state, 4),
+            Key::Edit => reset_display(window, state),
             Key::Left | Key::Right if state.menu_selected < 4 => {
                 adjust_display(window, state, key == Key::Right);
             }
@@ -664,7 +665,7 @@ fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
         Page::Library => ["Quit", "", "", "", "Open"],
         Page::Detail => ["Back", "", "", "", "Select"],
         Page::Input => ["Back", "", "", "Clear", "Capture"],
-        Page::Display => ["Back", "", "", "", "Adjust"],
+        Page::Display => ["Back", "", "", "Reset", "Adjust"],
         Page::Saves => ["Back", "", "", "", "Select"],
         Page::ConfirmDelete => ["Cancel", "", "", "", "Delete"],
     };
@@ -697,6 +698,21 @@ fn adjust_display(window: &GameWindow, state: &mut State, increase: bool) {
         set_notice(window, state, error);
     } else {
         refresh_menu(window, state);
+    }
+}
+
+/// Restores and persists the default display pipeline settings for this game.
+///
+/// `window` displays the result and `state` owns the selected game's profile.
+fn reset_display(window: &GameWindow, state: &mut State) {
+    let index = state.selected;
+    let old = state.profiles[index];
+    state.profiles[index].display = Settings::default();
+    if let Err(error) = save_profile(state, index) {
+        state.profiles[index] = old;
+        set_notice(window, state, error);
+    } else {
+        set_notice(window, state, "Display defaults restored");
     }
 }
 
