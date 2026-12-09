@@ -13,10 +13,12 @@ import tempfile
 import time
 import tomllib
 from urllib.parse import urlparse
+import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "flipper-build.toml"
 LABEL = "org.flipper-workflow.os"
+LEGACY_IMAGE = "flipper-os-local:latest"
 
 
 def load_config(path=CONFIG_PATH):
@@ -98,9 +100,55 @@ def image_ready(config):
         ["docker", "image", "inspect", "--format", f'{{{{index .Config.Labels "{LABEL}"}}}}',
          os_image(config)], text=True, stdout=subprocess.PIPE, check=True,
     )
-    if result.stdout.strip() != os_identity(config):
+    label = result.stdout.strip()
+    if label == f"assumed:{os_identity(config)}":
+        print(f"Warning: {os_image(config)} uses a user-approved legacy image; "
+              "its OS release has not been verified.", file=sys.stderr, flush=True)
+    elif label != os_identity(config):
         raise RuntimeError(f"Image {os_image(config)} has incorrect release metadata; refusing to use it.")
     return True
+
+
+def legacy_image():
+    images = subprocess.run(
+        ["docker", "image", "ls", "--quiet", "--filter", f"reference={LEGACY_IMAGE}"],
+        text=True, stdout=subprocess.PIPE, check=True,
+    )
+    if not images.stdout.strip():
+        return None
+    result = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Id}} {{.Os}}/{{.Architecture}}", LEGACY_IMAGE],
+        text=True, stdout=subprocess.PIPE, check=True,
+    )
+    image_id, platform = result.stdout.strip().split()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
+        raise RuntimeError(f"Unexpected legacy image ID: {image_id}")
+    if platform != "linux/arm64":
+        raise RuntimeError(f"Legacy image has unsupported platform {platform}; expected linux/arm64.")
+    return image_id
+
+
+def adopt_legacy_image(config, image_id):
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
+        raise ValueError("Invalid legacy image ID")
+    if image_ready(config):
+        raise RuntimeError(f"Release image already exists: {os_image(config)}")
+    source_tag = f"flipper-workflow-source:{uuid.uuid4().hex}"
+    run(["docker", "tag", image_id, source_tag])
+    try:
+        dockerfile = f"FROM {source_tag}\nLABEL {LABEL}=assumed:{os_identity(config)}\n"
+        result = subprocess.run(
+            ["docker", "build", "--platform", "linux/arm64", "--quiet", "-"],
+            input=dockerfile, text=True, stdout=subprocess.PIPE, check=True,
+        )
+    finally:
+        run(["docker", "image", "rm", source_tag], stdout=subprocess.DEVNULL)
+    adopted_id = result.stdout.strip()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", adopted_id):
+        raise RuntimeError(f"Unexpected Docker build result: {adopted_id}")
+    if image_ready(config):
+        raise RuntimeError(f"Release image appeared during adoption; new image: {adopted_id}")
+    run(["docker", "tag", adopted_id, os_image(config)])
 
 
 def run(args, **kwargs):
@@ -126,7 +174,7 @@ def publish_temp(temp, destination):
 
 def import_os(config):
     if image_ready(config):
-        print(f"Using verified release image {os_image(config)}", flush=True)
+        print(f"Using configured release image {os_image(config)}", flush=True)
         return
     release = config["os"]
     directory = ROOT / "build" / "os-images"

@@ -38,8 +38,11 @@ is build 2515. The archive and decompressed image are verified separately.
 The OS configuration determines a separate Docker image tag and disk cache.
 Changing it requires another import; previously imported images are not removed.
 The older `flipper-os-local:latest` image is not reused automatically because
-its release cannot be verified. Import is requested interactively by
-`build.sh --emulator`, or explicitly run `python3 scripts/workflow.py import-os`.
+its release cannot be verified. If present, `build.sh --emulator` offers to
+associate it with the configured release after explicit confirmation; the
+image remains unverified and a warning is shown when it is used. Changing the
+OS configuration requires a new confirmation or import. Alternatively, the
+launcher offers an import, or run `python3 scripts/workflow.py import-os`.
 
 Each `[[mount]]` maps a host `source` (relative to the project or absolute) to
 a container `target`. `environment` is both the host override and the

@@ -91,6 +91,14 @@ def ensure_docker():
 def ensure_os():
     if workflow.image_ready(CONFIG):
         return
+    legacy = workflow.legacy_image()
+    if legacy:
+        log("WARN", f"Found {workflow.LEGACY_IMAGE} ({legacy[:19]}), but its OS release cannot be verified.")
+        log("WARN", f"Configured release: {CONFIG['os']['url']}")
+        if confirm("Use this existing image for the configured release without verification?"):
+            workflow.adopt_legacy_image(CONFIG, legacy)
+            log("OK", "Existing image selected; no OS download or import was needed.")
+            return
     log("WARN", "The Flipper OS import downloads a large disk image and uses a privileged, read-only helper container.")
     if not confirm("Import Flipper OS?"):
         raise RuntimeError("Flipper OS import declined.")

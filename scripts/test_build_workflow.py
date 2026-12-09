@@ -46,6 +46,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_import_requires_confirmation(self):
         with patch.object(workflow.workflow, "image_ready", return_value=False), \
+             patch.object(workflow.workflow, "legacy_image", return_value=None), \
              patch.object(workflow, "confirm", return_value=False), \
              patch.object(workflow, "run") as run:
             with self.assertRaisesRegex(RuntimeError, "declined"):
@@ -54,12 +55,33 @@ class WorkflowTests(unittest.TestCase):
 
     def test_confirmed_import_invokes_python_workflow(self):
         with patch.object(workflow.workflow, "image_ready", return_value=False), \
+             patch.object(workflow.workflow, "legacy_image", return_value=None), \
              patch.object(workflow, "confirm", return_value=True), \
              patch.object(workflow, "require_tool", return_value=True), \
              patch.object(workflow, "run") as run:
             workflow.ensure_os()
             run.assert_called_once_with(
                 [workflow.sys.executable, workflow.SCRIPTS / "workflow.py", "import-os"])
+
+    def test_existing_os_requires_explicit_approval(self):
+        image_id = "sha256:" + "a" * 64
+        with patch.object(workflow.workflow, "image_ready", return_value=False), \
+             patch.object(workflow.workflow, "legacy_image", return_value=image_id), \
+             patch.object(workflow, "confirm", side_effect=[False, False]), \
+             patch.object(workflow.workflow, "adopt_legacy_image") as adopt, \
+             patch.object(workflow, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "declined"):
+                workflow.ensure_os()
+            adopt.assert_not_called()
+            run.assert_not_called()
+        with patch.object(workflow.workflow, "image_ready", return_value=False), \
+             patch.object(workflow.workflow, "legacy_image", return_value=image_id), \
+             patch.object(workflow, "confirm", return_value=True), \
+             patch.object(workflow.workflow, "adopt_legacy_image") as adopt, \
+             patch.object(workflow, "run") as run:
+            workflow.ensure_os()
+            adopt.assert_called_once_with(workflow.CONFIG, image_id)
+            run.assert_not_called()
 
     def test_build_and_preview_invoke_python_workflow(self):
         preview = workflow.Preview()
@@ -105,6 +127,22 @@ class ConfigurationTests(unittest.TestCase):
                           side_effect=subprocess.CalledProcessError(1, ["docker"])):
             with self.assertRaises(subprocess.CalledProcessError):
                 workflow.workflow.image_ready(config)
+
+    def test_adopted_image_is_accepted_but_not_reported_as_verified(self):
+        config = workflow.workflow.load_config()
+        found = subprocess.CompletedProcess([], 0, "sha256:example\n")
+        assumed = subprocess.CompletedProcess([], 0, f"assumed:{workflow.workflow.os_identity(config)}\n")
+        with patch.object(workflow.workflow.subprocess, "run", side_effect=[found, assumed]), \
+             patch("sys.stderr") as stderr:
+            self.assertTrue(workflow.workflow.image_ready(config))
+            self.assertIn("has not been verified", "".join(call.args[0] for call in stderr.write.call_args_list))
+
+    def test_legacy_image_must_be_linux_arm64(self):
+        found = subprocess.CompletedProcess([], 0, "sha256:example\n")
+        wrong_platform = subprocess.CompletedProcess([], 0, f"sha256:{'a' * 64} linux/amd64\n")
+        with patch.object(workflow.workflow.subprocess, "run", side_effect=[found, wrong_platform]):
+            with self.assertRaisesRegex(RuntimeError, "unsupported platform"):
+                workflow.workflow.legacy_image()
 
     def test_import_rejects_bad_cached_image_without_overwriting(self):
         config = workflow.workflow.load_config()
