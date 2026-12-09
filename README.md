@@ -9,7 +9,8 @@ native library. Games, BIOS and core are not included.
 - `src/emulation/` contains the libretro host and the game, input, display, and
   audio runtime.
 - `src/games/` contains ROM discovery, launch checks, profiles, and save files.
-- `src/ui/` contains the FlipCTL menu and Slint UI.
+- `src/ui/` contains the Slint UI, controller illustration, and application
+  modules for menus, input, settings, and the game session.
 - `src/test_support/` contains shared test fixtures.
 
 ## Local Docker preview
