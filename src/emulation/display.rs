@@ -1,6 +1,6 @@
-//! The 256×144, 6-bit display pipeline shared with the existing frontend.
+//! The 256×144, 6-bit display pipeline used by the frontend.
 
-use crate::libretro::Frame;
+use super::libretro::Frame;
 
 pub const WIDTH: usize = 256;
 pub const HEIGHT: usize = 144;
@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn preserves_reference_frames_for_padded_color_frames() {
         // Full reference frames from the former display pipeline, in format order.
-        let reference = include_bytes!("test_support/display-reference.bin");
+        let reference = include_bytes!("../test_support/display-reference.bin");
         let pipeline = Pipeline::new(Settings::default()).unwrap();
 
         for (index, format) in [0, 1, 2].into_iter().enumerate() {

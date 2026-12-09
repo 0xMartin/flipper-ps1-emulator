@@ -1,8 +1,8 @@
 //! Persistent per-game input, display, and play-history settings.
 
-use crate::display::{Pipeline, Settings};
-use crate::input::InputLayout;
-use crate::save;
+use super::save;
+use crate::emulation::display::{Pipeline, Settings};
+use crate::emulation::input::InputLayout;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
@@ -207,7 +207,7 @@ fn parse_setting(fields: &HashMap<&str, &str>, key: &str, path: &Path) -> Result
 /// Tests stable profile paths, profile persistence, and validation.
 mod tests {
     use super::*;
-    use crate::input::{Binding, PhysicalKey};
+    use crate::emulation::input::{Binding, PhysicalKey};
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);

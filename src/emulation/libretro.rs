@@ -1,6 +1,6 @@
 //! Single-instance libretro host. Cores are trusted native code.
 
-use crate::save::{self, SavePaths};
+use crate::games::save::{self, SavePaths};
 use libloading::Library;
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr, CString};

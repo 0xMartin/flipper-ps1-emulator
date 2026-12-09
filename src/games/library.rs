@@ -1,4 +1,4 @@
-//! Recursively discovers supported PlayStation images and gives them menu titles.
+//! Recursively discovers supported PlayStation images and derives menu titles.
 
 use std::collections::HashMap;
 use std::fs;

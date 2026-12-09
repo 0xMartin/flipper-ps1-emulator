@@ -1,4 +1,4 @@
-//! Queued stereo audio; SDL is used for sound only, not for the FlipCTL window.
+//! Queued stereo audio using SDL for sound, not for the FlipCTL window.
 
 use sdl2::audio::{AudioQueue, AudioSpecDesired};
 

@@ -1,12 +1,12 @@
 //! FlipCTL game library, per-game settings pages, and fullscreen libretro preview.
 
-use crate::display::{Settings, HEIGHT, WIDTH};
-use crate::game::{Game, Paths as GamePaths, Status};
-use crate::input::{Binding, InputLayout, PhysicalKey, BUTTON_LABELS};
-use crate::library::{scan_games, GameEntry};
-use crate::preflight;
-use crate::profile::{profile_path, GameProfile};
-use crate::save::{self, SavePaths};
+use crate::emulation::display::{Settings, HEIGHT, WIDTH};
+use crate::emulation::game::{Game, Paths as GamePaths, Status};
+use crate::emulation::input::{Binding, InputLayout, PhysicalKey, BUTTON_LABELS};
+use crate::games::library::{scan_games, GameEntry};
+use crate::games::preflight;
+use crate::games::profile::{profile_path, GameProfile};
+use crate::games::save::{self, SavePaths};
 use crate::{GameWindow, ListItem};
 use flipctl_app::Key;
 use slint::{

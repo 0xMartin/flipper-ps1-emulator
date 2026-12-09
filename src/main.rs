@@ -1,15 +1,8 @@
 //! Native entry point for the FlipCTL PS1 emulator.
 
-mod audio;
-mod display;
-mod game;
-mod input;
-mod library;
-mod libretro;
-mod preflight;
-mod preview;
-mod profile;
-mod save;
+mod emulation;
+mod games;
+mod ui;
 
 slint::include_modules!();
 
@@ -20,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(usage().into());
     }
     match args[0].to_str() {
-        Some("--games") => preview::run(preview::Paths {
+        Some("--games") => ui::preview::run(ui::preview::Paths {
             core: args[1].clone().into(),
             roms: args[2].clone().into(),
             system: args[3].clone().into(),

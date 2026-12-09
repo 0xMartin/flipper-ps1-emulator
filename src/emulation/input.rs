@@ -1,4 +1,4 @@
-//! Per-game FlipCTL button mapping for the libretro digital controller.
+//! Per-game FlipCTL key mapping for the libretro digital controller.
 
 use flipctl_app::Key;
 
