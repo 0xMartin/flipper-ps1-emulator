@@ -6,9 +6,11 @@ export { ListItem }
 export component GameWindow inherits Shell {
     in property <image> frame;
     in property <string> message;
-    in property <[ListItem]> games;
+    in property <[ListItem]> items;
     in property <int> selected;
     in property <int> scroll;
+    in property <string> breadcrumb;
+    in property <[string]> button-labels;
     in property <bool> showing-game;
     callback keyed(string, bool);
     callback input-focus-lost();
@@ -30,13 +32,13 @@ export component GameWindow inherits Shell {
     }
 
     if !root.showing-game: MenuBody {
-        items: root.games;
-        total: root.games.length;
+        items: root.items;
+        total: root.items.length;
         selected: root.selected;
         scroll: root.scroll;
-        breadcrumb: root.message == "" ? "> Games" : root.message;
+        breadcrumb: root.breadcrumb;
         real_frame: true;
-        buttons: ["Quit", "", "", "", "Play"];
+        buttons: root.button-labels;
     }
 
     if root.showing-game && root.message != "": Rectangle {

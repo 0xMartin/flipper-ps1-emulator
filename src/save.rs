@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
@@ -34,6 +34,12 @@ impl SavePaths {
         let relative_rom = rom
             .strip_prefix(roms_directory)
             .map_err(|error| format!("ROM is outside its library directory: {error}"))?;
+        if relative_rom
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err("ROM path contains a non-normal path component".into());
+        }
         let path = |extension: &str| -> Result<PathBuf, String> {
             let mut name = if save_name_is_unique {
                 OsString::from(rom.file_stem().ok_or("ROM has no filename")?)
@@ -121,6 +127,21 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     ))
 }
 
+/// Removes a save file, treating an already-missing file as successfully removed.
+pub fn remove_optional(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("cannot remove {}: {error}", path.display())),
+    }
+}
+
+/// Removes the selected game's SRAM and savestate files only.
+pub fn remove_game_saves(paths: &SavePaths) -> Result<(), String> {
+    remove_optional(&paths.sram)?;
+    remove_optional(&paths.state)
+}
+
 #[cfg(test)]
 /// Tests save path derivation and atomic replacement.
 mod tests {
@@ -173,6 +194,17 @@ mod tests {
     }
 
     #[test]
+    fn rejects_save_paths_that_could_escape_the_save_directory() {
+        assert!(SavePaths::new(
+            Path::new("roms/../outside.cue"),
+            Path::new("roms"),
+            Path::new("saves"),
+            true
+        )
+        .is_err());
+    }
+
+    #[test]
     fn isolates_duplicate_names_by_relative_rom_path_and_writes_nested_saves() {
         let root = TestDirectory::new();
         let roms = root.0.join("roms");
@@ -191,5 +223,23 @@ mod tests {
         write_atomic(&first.sram, &[1, 2, 3]).unwrap();
         assert_eq!(fs::read(&first.sram).unwrap(), [1, 2, 3]);
         assert!(!saves.join("Disc.srm").exists());
+    }
+
+    #[test]
+    fn removes_only_the_requested_game_saves_and_ignores_missing_files() {
+        let root = TestDirectory::new();
+        let roms = root.0.join("roms");
+        let saves = root.0.join("saves");
+        let first = SavePaths::new(&roms.join("One/Disc.cue"), &roms, &saves, false).unwrap();
+        let second = SavePaths::new(&roms.join("Two/Disc.cue"), &roms, &saves, false).unwrap();
+        write_atomic(&first.sram, &[1]).unwrap();
+        write_atomic(&first.state, &[2]).unwrap();
+        write_atomic(&second.sram, &[3]).unwrap();
+
+        remove_game_saves(&first).unwrap();
+        remove_game_saves(&first).unwrap();
+        assert!(!first.sram.exists());
+        assert!(!first.state.exists());
+        assert_eq!(fs::read(&second.sram).unwrap(), [3]);
     }
 }

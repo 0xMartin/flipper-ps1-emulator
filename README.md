@@ -19,6 +19,17 @@ Place an ARM64 `pcsx_rearmed_libretro.so` in `build/cores/`, BIOS files in
 `system/` and games in `roms/`. The library searches recursively for CUE, CHD,
 PBP and ISO files. For CUE games include the referenced track files.
 
+Select a game with **OK** or **Run** to open its game page. **Continue** loads
+both its SRAM and savestate; **Start New Session** loads SRAM but skips the old
+savestate, which is replaced the next time the game is saved. The game page
+also opens per-game input, display, and save settings. Input bindings are
+captured by selecting a control and pressing **OK** or **Run**, then pressing
+the desired physical key; hold **PTT** with that key to bind the modifier
+layer. **Edit** clears the selected binding. Display values use left/right;
+save deletion requires a second confirmation. Per-game settings and play
+history are stored under the hidden `.profiles/` directory inside the save
+directory.
+
 ```sh
 ./scripts/build.sh         # tests and builds the ARM64 AppImage
 ./scripts/run-emulator.sh  # starts FlipCTL and opens Flipper PS1
@@ -34,9 +45,10 @@ existing root-level save names. If multiple ROMs have the same filename stem,
 their saves are stored separately under paths mirroring `roms/`; existing
 ambiguous root-level saves are left untouched rather than assigned to a game.
 
-Back saves and returns to Games. Close the game before stopping the container
-with `docker stop flipper-ps1`; the launcher will not replace an existing
-container. Audio is played by the host, not streamed to the browser.
+Back saves and returns to the selected game's page. Close the game before
+stopping the container with `docker stop flipper-ps1`; the launcher will not
+replace an existing container. Audio is played by the host, not streamed to
+the browser.
 
 ### Deploy code changes
 
@@ -44,8 +56,8 @@ The running container uses the AppImage copied into it at startup; editing
 source files does not update it. After changing code:
 
 1. Run `./scripts/build.sh` to test and rebuild the AppImage.
-2. In the running game, press **Back** and wait for the Games screen to save
-   progress. If saving fails, follow the on-screen retry instructions.
+2. In the running game, press **Back** and wait for the game page to reappear;
+   progress is saved. If saving fails, follow the on-screen retry instructions.
 3. Run `docker stop flipper-ps1`, then `./scripts/run-emulator.sh`.
 4. Reload http://localhost:18899/ and select the game.
 
@@ -70,9 +82,14 @@ a terminal, run:
 This creates the core directory and the ROM, system and save directories using
 the configured paths. It does not download or create the core, BIOS or games.
 Place the ARM64 `pcsx_rearmed_libretro.so` at the reported core path and add
-ROMs and BIOS files to their respective directories. D-pad controls direction;
-OK, Escape, View, Edit and Run map to PS1 buttons, with PTT acting as a
-modifier. Back saves and returns to the library.
+ROMs and BIOS files to their respective directories. In the library, use the
+D-pad to select a game and **OK** or **Run** to open its game page. **Continue**
+restores SRAM and savestate; **Start New Session** keeps SRAM but skips the old
+savestate. **Back** from a game saves and returns to its game page. The
+input editor captures a key for the selected PS1 control; hold **PTT** while
+pressing a key to assign it to the modifier layer, and press **Edit** to clear
+an assignment. Display settings are adjusted with left/right. Deleting SRAM
+and savestate files requires confirmation.
 
 The Docker preview runs FlipCTL in a container, not a full RK3576/RP2350
 emulation. Physical hardware support has not yet been verified.

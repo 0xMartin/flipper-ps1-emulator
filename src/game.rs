@@ -2,7 +2,7 @@
 
 use crate::audio::Audio;
 use crate::display::{Pipeline, Settings};
-use crate::input::Buttons;
+use crate::input::{Buttons, InputLayout};
 use crate::libretro::Core;
 use crate::save::SavePaths;
 use std::path::PathBuf;
@@ -26,6 +26,12 @@ pub struct Paths {
     pub saves: PathBuf,
     /// Whether the ROM stem is unique in the scanned game library.
     pub save_name_is_unique: bool,
+    /// Per-game controller layout.
+    pub input: InputLayout,
+    /// Per-game image pipeline controls.
+    pub display: Settings,
+    /// Whether a saved serialized state should be restored alongside SRAM.
+    pub resume: bool,
 }
 
 #[derive(Default)]
@@ -70,7 +76,7 @@ impl Game {
     /// startup if the worker thread itself cannot be created.
     /// `paths` supplies the core, game, system, and save locations.
     pub fn start(paths: Paths) -> Result<Self, String> {
-        let buttons = Arc::new(Mutex::new(Buttons::default()));
+        let buttons = Arc::new(Mutex::new(Buttons::with_layout(paths.input)));
         let updates = Arc::new(Mutex::new(Update::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let (commands, receiver) = mpsc::channel();
@@ -166,9 +172,9 @@ fn run(
         &paths.saves,
         paths.save_name_is_unique,
     )?;
-    core.restore(&saves)?;
+    core.restore(&saves, paths.resume)?;
     let mut audio = Audio::open(core.sample_rate)?;
-    let pipeline = Pipeline::new(Settings::default())?;
+    let pipeline = Pipeline::new(paths.display)?;
     let mut frame_time = Duration::from_secs_f64(1.0 / core.fps);
     let mut next = Instant::now();
     while !stop.load(Ordering::Acquire) {

@@ -7,6 +7,7 @@ mod input;
 mod library;
 mod libretro;
 mod preview;
+mod profile;
 mod save;
 mod setup;
 

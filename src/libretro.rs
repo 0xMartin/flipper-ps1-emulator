@@ -583,15 +583,20 @@ impl Core {
         })
     }
 
-    /// Restores SRAM and serialized state from validated save files.
+    /// Restores SRAM and optionally serialized state from validated save files.
     ///
     /// Missing save files leave the corresponding core state unchanged.
-    /// `paths` identifies the SRAM and serialized-state files to read.
-    pub fn restore(&mut self, paths: &SavePaths) -> Result<(), String> {
+    /// `paths` identifies the save files and `restore_state` selects whether to
+    /// resume a savestate in addition to loading the game's SRAM.
+    pub fn restore(&mut self, paths: &SavePaths, restore_state: bool) -> Result<(), String> {
         let sram_size = unsafe { (self.functions.memory_size)(0) };
-        let state_size = unsafe { (self.functions.serialize_size)() };
         let sram = save::read_optional(&paths.sram, sram_size)?;
-        let state = save::read_optional(&paths.state, state_size)?;
+        let state = if restore_state {
+            let state_size = unsafe { (self.functions.serialize_size)() };
+            save::read_optional(&paths.state, state_size)?
+        } else {
+            None
+        };
         if let Some(data) = sram {
             let memory = unsafe { (self.functions.memory_data)(0) };
             if memory.is_null() || data.len() > isize::MAX as usize {
@@ -758,7 +763,7 @@ mod tests {
         let paths = SavePaths::new(&rom, &fixture.0, &fixture.0, true).unwrap();
         {
             let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
-            host.restore(&paths).unwrap();
+            host.restore(&paths, true).unwrap();
             host.run_frame(0).unwrap();
             host.persist(&paths).unwrap();
         }
@@ -766,7 +771,7 @@ mod tests {
         assert_eq!(fs::read(&paths.sram).unwrap(), [1, 0, 0, 0]);
         {
             let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
-            host.restore(&paths).unwrap();
+            host.restore(&paths, true).unwrap();
             let output = host.run_frame(0).unwrap();
             assert_eq!(&output.audio[output.audio.len() - 2..], &[2, 2]);
             host.persist(&paths).unwrap();
@@ -776,10 +781,16 @@ mod tests {
         fs::write(&paths.state, [42]).unwrap();
         {
             let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
-            assert!(host.restore(&paths).is_err());
+            assert!(host.restore(&paths, true).is_err());
         }
         assert_eq!(fs::read(&paths.state).unwrap(), [42]);
         assert_eq!(fs::read(&paths.sram).unwrap(), [2, 0, 0, 0]);
+        {
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            host.restore(&paths, false).unwrap();
+            let output = host.run_frame(0).unwrap();
+            assert_eq!(&output.audio[output.audio.len() - 2..], &[1, 3]);
+        }
         let failed_target = fixture.0.join("cannot-replace.state");
         fs::create_dir(&failed_target).unwrap();
         assert!(save::write_atomic(&failed_target, &[1, 2, 3]).is_err());
