@@ -6,6 +6,7 @@ mod game;
 mod input;
 mod library;
 mod libretro;
+mod preflight;
 mod preview;
 mod profile;
 mod save;

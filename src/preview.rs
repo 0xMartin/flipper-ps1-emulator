@@ -4,6 +4,7 @@ use crate::display::{Settings, HEIGHT, WIDTH};
 use crate::game::{Game, Paths as GamePaths, Status};
 use crate::input::{Binding, InputLayout, PhysicalKey, BUTTON_LABELS};
 use crate::library::{scan_games, GameEntry};
+use crate::preflight;
 use crate::profile::{profile_path, GameProfile};
 use crate::save::{self, SavePaths};
 use crate::{GameWindow, ListItem};
@@ -24,6 +25,8 @@ enum Page {
     Library,
     Detail,
     Input,
+    ConfirmInputReset,
+    LaunchCheck,
     Display,
     Saves,
     ConfirmDelete,
@@ -57,6 +60,11 @@ struct State {
     profile_paths: Vec<PathBuf>,
     selected: usize,
     menu_selected: usize,
+    reset_return_selection: usize,
+    launch_lines: Vec<String>,
+    launch_resume: bool,
+    launch_can_continue: bool,
+    launch_warning: String,
     page: Page,
     capture_target: Option<usize>,
     capture_ptt: bool,
@@ -91,6 +99,11 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         profile_paths,
         selected: 0,
         menu_selected: 0,
+        reset_return_selection: 0,
+        launch_lines: Vec::new(),
+        launch_resume: false,
+        launch_can_continue: false,
+        launch_warning: String::new(),
         page: Page::Library,
         capture_target: None,
         capture_ptt: false,
@@ -241,8 +254,8 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
                 refresh_menu(window, state);
             }
             Key::Ok | Key::Run => match state.menu_selected {
-                0 => launch_selected(window, state, true),
-                1 => launch_selected(window, state, false),
+                0 => launch_selected(window, state, true, false),
+                1 => launch_selected(window, state, false, false),
                 2 => enter_page(window, state, Page::Input),
                 3 => enter_page(window, state, Page::Saves),
                 4 => enter_page(window, state, Page::Display),
@@ -264,11 +277,11 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
                 state.notice = None;
                 refresh_menu(window, state);
             }
-            Key::Ok | Key::Run if state.menu_selected == 16 => reset_input(window, state),
+            Key::Ok | Key::Run if state.menu_selected == 16 => confirm_input_reset(window, state),
             Key::Ok | Key::Run if state.menu_selected == 17 => {
                 return_to_detail_page(window, state, 2);
             }
-            Key::View => reset_input(window, state),
+            Key::View => confirm_input_reset(window, state),
             Key::Edit if state.menu_selected < 16 => {
                 let old = state.profiles[state.selected];
                 if let Err(error) = state.profiles[state.selected]
@@ -282,6 +295,36 @@ fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
                 } else {
                     refresh_menu(window, state);
                 }
+            }
+            _ => {}
+        },
+        Page::ConfirmInputReset => match key {
+            Key::Up | Key::Down => move_selection(window, state, key, 2),
+            Key::Back | Key::Escape => return_to_input(window, state),
+            Key::Ok | Key::Run if state.menu_selected == 0 => return_to_input(window, state),
+            Key::Ok | Key::Run if state.menu_selected == 1 => {
+                state.page = Page::Input;
+                state.menu_selected = state.reset_return_selection;
+                reset_input(window, state);
+            }
+            _ => {}
+        },
+        Page::LaunchCheck => match key {
+            Key::Up | Key::Down => {
+                let count = state.launch_lines.len() + 1 + usize::from(state.launch_can_continue);
+                move_selection(window, state, key, count);
+            }
+            Key::Back | Key::Escape => {
+                return_to_detail_page(window, state, usize::from(!state.launch_resume))
+            }
+            Key::Ok | Key::Run if state.menu_selected == state.launch_lines.len() => {
+                return_to_detail_page(window, state, usize::from(!state.launch_resume));
+            }
+            Key::Ok | Key::Run
+                if state.launch_can_continue
+                    && state.menu_selected == state.launch_lines.len() + 1 =>
+            {
+                launch_selected(window, state, state.launch_resume, true);
             }
             _ => {}
         },
@@ -389,11 +432,26 @@ fn handle_capture_key(window: &GameWindow, state: &mut State, key: Key, down: bo
 /// Starts the selected game in Continue or Start-from-beginning mode.
 ///
 /// `window` displays launch status, `state` provides the selected game and
-/// profile, and `resume` controls whether its savestate is restored.
-fn launch_selected(window: &GameWindow, state: &mut State, resume: bool) {
+/// profile, `resume` controls savestate restore, and `allow_warnings` records
+/// whether the user accepted the preflight warnings.
+fn launch_selected(window: &GameWindow, state: &mut State, resume: bool, allow_warnings: bool) {
     let Some(entry) = state.games.get(state.selected).cloned() else {
         return;
     };
+    match preflight::check(&state.paths.core, &entry.path, &state.paths.system) {
+        Err(error) => {
+            show_launch_check(window, state, resume, false, &error);
+            return;
+        }
+        Ok(warnings) if !warnings.is_empty() => {
+            let message = warnings.join(" ");
+            if !allow_warnings || state.launch_warning != message {
+                show_launch_check(window, state, resume, true, &message);
+                return;
+            }
+        }
+        Ok(_) => {}
+    }
     let old_profile = state.profiles[state.selected];
     let mut profile = old_profile;
     if let Err(error) = profile.mark_played() {
@@ -560,6 +618,19 @@ fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
             rows.push(row("Back to game", ""));
             rows
         }
+        Page::ConfirmInputReset => vec![row("Cancel", ""), row("Reset input layout", "")],
+        Page::LaunchCheck => {
+            let mut rows = state
+                .launch_lines
+                .iter()
+                .map(|line| row(line, ""))
+                .collect::<Vec<_>>();
+            rows.push(row("Back to game", ""));
+            if state.launch_can_continue {
+                rows.push(row("Start anyway", ""));
+            }
+            rows
+        }
         Page::Display => {
             let settings = state.profiles[state.selected].display;
             vec![
@@ -643,6 +714,14 @@ fn breadcrumb(state: &State) -> String {
             Some(target) => format!("> Bind {}", BUTTON_LABELS[target]),
             None => format!("> {title} / Controls"),
         },
+        Page::ConfirmInputReset => "> Reset input layout?".into(),
+        Page::LaunchCheck => {
+            if state.launch_can_continue {
+                "> Launch warning".into()
+            } else {
+                "> Cannot start game".into()
+            }
+        }
         Page::Display => format!("> {title} / Display"),
         Page::Saves => format!("> {title} / Saves"),
         Page::ConfirmDelete => "> Delete this game's saves?".into(),
@@ -657,6 +736,8 @@ fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
         Page::Library => ["Quit", "", "", "", "Open"],
         Page::Detail => ["Back", "", "", "", "Select"],
         Page::Input => ["Back", "Reset", "", "Clear", "Capture"],
+        Page::ConfirmInputReset => ["Cancel", "", "", "", "Select"],
+        Page::LaunchCheck => ["Back", "", "", "", "Select"],
         Page::Display => ["Back", "", "", "Reset", "Adjust"],
         Page::Saves => ["Back", "", "", "", "Select"],
         Page::ConfirmDelete => ["Cancel", "", "", "", "Delete"],
@@ -667,6 +748,76 @@ fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
             .map(|label| slint::SharedString::from(*label))
             .collect::<Vec<_>>(),
     ))
+}
+
+/// Displays a preflight issue with scrollable text and an optional override.
+///
+/// `window` displays the result, `state` stores it, `resume` retains the launch
+/// mode, `can_continue` permits an override, and `message` describes the issue.
+fn show_launch_check(
+    window: &GameWindow,
+    state: &mut State,
+    resume: bool,
+    can_continue: bool,
+    message: &str,
+) {
+    eprintln!("PS1 launch check: {message}");
+    state.launch_lines = wrap_launch_message(message);
+    state.launch_resume = resume;
+    state.launch_can_continue = can_continue;
+    state.launch_warning = if can_continue {
+        message.to_owned()
+    } else {
+        String::new()
+    };
+    state.page = Page::LaunchCheck;
+    state.menu_selected = 0;
+    state.notice = None;
+    refresh_menu(window, state);
+}
+
+/// Wraps `message` into menu-sized rows, splitting only words that are too long.
+fn wrap_launch_message(message: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in message.split_whitespace() {
+        let chars = word.chars().collect::<Vec<_>>();
+        for (index, chunk) in chars.chunks(28).enumerate() {
+            let space = usize::from(!line.is_empty() && index == 0);
+            if line.chars().count() + space + chunk.len() > 28 {
+                lines.push(std::mem::take(&mut line));
+            } else if space != 0 {
+                line.push(' ');
+            }
+            line.extend(chunk);
+            if index + 1 < chars.len().div_ceil(28) {
+                lines.push(std::mem::take(&mut line));
+            }
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// Opens the input reset confirmation, retaining the current editor selection.
+///
+/// `window` displays the confirmation and `state` stores the editor position.
+fn confirm_input_reset(window: &GameWindow, state: &mut State) {
+    state.reset_return_selection = state.menu_selected;
+    state.page = Page::ConfirmInputReset;
+    state.menu_selected = 0;
+    refresh_menu(window, state);
+}
+
+/// Returns from reset confirmation without changing the selected game's layout.
+///
+/// `window` displays the editor and `state` restores its previous selection.
+fn return_to_input(window: &GameWindow, state: &mut State) {
+    state.page = Page::Input;
+    state.menu_selected = state.reset_return_selection;
+    refresh_menu(window, state);
 }
 
 /// Restores and persists the default input layout for the selected game.
@@ -922,4 +1073,151 @@ fn image(levels: &[u8]) -> Image {
         };
     }
     Image::from_rgb8(buffer)
+}
+
+#[cfg(test)]
+/// Tests menu actions using a headless Slint window.
+mod tests {
+    use super::*;
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use slint::platform::{Platform, PlatformError, WindowAdapter};
+
+    /// Minimal window platform for exercising menu actions without a display.
+    struct TestPlatform(Rc<MinimalSoftwareWindow>);
+
+    impl Platform for TestPlatform {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn launch_message_wraps_words_and_long_paths() {
+        let lines = wrap_launch_message(
+            "CUE track missing or unreadable: /a/very/long/path/containing/game-track.bin",
+        );
+        assert_eq!(lines[0], "CUE track missing or");
+        assert_eq!(lines[1], "unreadable:");
+        assert!(lines.iter().all(|line| line.chars().count() <= 28));
+        assert_eq!(
+            lines[2..].join(""),
+            "/a/very/long/path/containing/game-track.bin"
+        );
+    }
+
+    #[test]
+    fn input_reset_requires_confirmation_from_both_entry_points() {
+        let platform_window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(TestPlatform(platform_window))).unwrap();
+        let window = GameWindow::new().unwrap();
+        let dir = std::env::temp_dir().join(format!("ps1-reset-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("game.profile");
+        let mut profile = GameProfile::default();
+        profile.input.set_binding(0, None).unwrap();
+        profile.save(&path).unwrap();
+        let mut state = State {
+            paths: Paths {
+                core: dir.join("core"),
+                roms: dir.join("roms"),
+                system: dir.join("system"),
+                saves: dir.clone(),
+            },
+            games: vec![GameEntry {
+                path: dir.join("game.cue"),
+                title: "Game".into(),
+                save_name_is_unique: true,
+            }],
+            profiles: vec![profile],
+            profile_paths: vec![path.clone()],
+            selected: 0,
+            menu_selected: 3,
+            reset_return_selection: 0,
+            launch_lines: Vec::new(),
+            launch_resume: false,
+            launch_can_continue: false,
+            launch_warning: String::new(),
+            page: Page::Input,
+            capture_target: None,
+            capture_ptt: false,
+            notice: None,
+            game: None,
+            phase: Phase::Running,
+            close_after_save: false,
+        };
+
+        handle_menu_key(&window, &mut state, Key::View);
+        assert!(state.page == Page::ConfirmInputReset);
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::Input);
+        assert_eq!(state.menu_selected, 3);
+        assert_eq!(GameProfile::load(&path).unwrap().input, profile.input);
+
+        state.menu_selected = 16;
+        handle_menu_key(&window, &mut state, Key::Run);
+        handle_menu_key(&window, &mut state, Key::Back);
+        assert!(state.page == Page::Input);
+        assert_eq!(state.menu_selected, 16);
+        assert_eq!(GameProfile::load(&path).unwrap().input, profile.input);
+
+        handle_menu_key(&window, &mut state, Key::Run);
+        handle_menu_key(&window, &mut state, Key::Down);
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::Input);
+        assert_eq!(state.menu_selected, 16);
+        assert_eq!(
+            GameProfile::load(&path).unwrap().input,
+            InputLayout::default()
+        );
+
+        state.profiles[0] = profile;
+        state.profile_paths[0] = dir.clone();
+        handle_menu_key(&window, &mut state, Key::View);
+        handle_menu_key(&window, &mut state, Key::Down);
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::Input);
+        assert_eq!(state.profiles[0].input, profile.input);
+        assert!(state.notice.as_ref().unwrap().contains("cannot write"));
+        state.profile_paths[0] = path.clone();
+
+        state.page = Page::Detail;
+        state.menu_selected = 0;
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::LaunchCheck);
+        assert!(!state.launch_can_continue);
+        assert_eq!(GameProfile::load(&path).unwrap().last_played, None);
+        handle_menu_key(&window, &mut state, Key::Back);
+        assert!(state.page == Page::Detail);
+
+        fs::write(&state.paths.core, []).unwrap();
+        fs::write(&state.games[0].path, "FILE \"missing.bin\" BINARY\n").unwrap();
+        fs::create_dir(&state.paths.system).unwrap();
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::LaunchCheck);
+        assert!(!state.launch_can_continue);
+        assert!(state.launch_lines.join("").contains("missing.bin"));
+
+        fs::write(dir.join("missing.bin"), []).unwrap();
+        handle_menu_key(&window, &mut state, Key::Back);
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::LaunchCheck);
+        assert!(state.launch_can_continue);
+        fs::write(&state.games[0].path, "CD_ROM_XA\n").unwrap();
+        state.menu_selected = state.launch_lines.len() + 1;
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::LaunchCheck);
+        assert!(state.launch_warning.contains("CUE tracks"));
+        fs::remove_file(&state.paths.core).unwrap();
+        state.menu_selected = state.launch_lines.len() + 1;
+        handle_menu_key(&window, &mut state, Key::Ok);
+        assert!(state.page == Page::LaunchCheck);
+        assert!(!state.launch_can_continue);
+        assert_eq!(GameProfile::load(&path).unwrap().last_played, None);
+
+        fs::remove_file(path).unwrap();
+        fs::remove_file(&state.games[0].path).unwrap();
+        fs::remove_file(dir.join("missing.bin")).unwrap();
+        fs::remove_dir(&state.paths.system).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 }
