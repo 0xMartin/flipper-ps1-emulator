@@ -1,0 +1,50 @@
+# To change releases, update the URL and both SHA-256 values together.
+[os]
+url = "https://dl-linux-images.flipp.dev/full-img/2515/debian-512-sige5-2515.img.zst"
+archive_sha256 = "337737f7ab6d6898a77e88f7d52ee0843c2f4708743d6287afbecaf4f5b9369f"
+image_sha256 = "d2ad7e593dbf6c5cf96cdb1ab36f3e8c5ce914d682231a0e9259a6f4ba507210"
+partition_offset = 67108864
+subvolume = "@Minimal"
+
+[app]
+name = "flipper-ps1"
+
+[build]
+dockerfile = "scripts/Dockerfile"
+image = "flipper-ps1-rust-build:local"
+tools_dir = "build/flipctl-tools"
+cargo_home = "build/rust-cargo"
+target_dir = "build/rust-ui"
+packaging_files = ["packaging/flipctl/AppRun", "packaging/flipctl/app.toml", "packaging/flipctl/ps1.desktop", "packaging/flipctl/ps1.svg", "packaging/flipctl/ps1.png"]
+
+[emulator]
+port = 18899
+
+[[mount]]
+source = "build/cores/pcsx_rearmed_libretro.so"
+target = "/inputs/core.so"
+environment = "PS1_CORE"
+kind = "file"
+read_only = true
+
+[[mount]]
+source = "roms"
+target = "/inputs/roms"
+environment = "PS1_ROMS_DIR"
+kind = "directory"
+read_only = true
+
+[[mount]]
+source = "system"
+target = "/inputs/system"
+environment = "PS1_SYSTEM_DIR"
+kind = "directory"
+read_only = true
+
+[[mount]]
+source = "saves/flipper-ps1"
+target = "/saves"
+environment = "PS1_SAVE_DIR"
+kind = "directory"
+read_only = false
+create = true

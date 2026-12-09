@@ -4,3 +4,5 @@ system/
 saves/
 roms/
 .DS_Store
+__pycache__/
+*.py[cod]

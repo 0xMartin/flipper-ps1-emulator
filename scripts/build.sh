@@ -11,17 +11,16 @@ import subprocess
 import sys
 import time
 import uuid
+import workflow
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
-if (ROOT / "packaging/flipctl/ps1.desktop").is_file():
-    APP = "flipper-ps1"
-    DEFAULT_PORT = "18899"
-elif (ROOT / "packaging/flipctl/flash.desktop").is_file():
-    APP = "flipper-flash"
-    DEFAULT_PORT = "18900"
-else:
-    raise SystemExit("Cannot identify the Flipper project.")
+try:
+    CONFIG = workflow.load_config()
+except (OSError, KeyError, TypeError, ValueError) as error:
+    raise SystemExit(f"Invalid {workflow.CONFIG_PATH}: {error}")
+APP = CONFIG["app"]["name"]
+DEFAULT_PORT = str(CONFIG["emulator"]["port"])
 
 COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
 
@@ -90,14 +89,14 @@ def ensure_docker():
 
 
 def ensure_os():
-    if output(["docker", "image", "inspect", "flipper-os-local:latest"]).returncode == 0:
+    if workflow.image_ready(CONFIG):
         return
     log("WARN", "The Flipper OS import downloads a large disk image and uses a privileged, read-only helper container.")
     if not confirm("Import Flipper OS?"):
         raise RuntimeError("Flipper OS import declined.")
     if not require_tool("zstd", "zstd"):
         raise RuntimeError("zstd is required to import Flipper OS.")
-    run([SCRIPTS / "import-os.sh"])
+    run([sys.executable, SCRIPTS / "workflow.py", "import-os"])
 
 
 class Preview:
@@ -136,14 +135,14 @@ class Preview:
 
     def build(self):
         log("INFO", f"Building and testing {APP}...")
-        run([SCRIPTS / "build-app.sh"])
+        run([sys.executable, SCRIPTS / "workflow.py", "build"])
         log("OK", f"Built {self.appimage}")
 
     def start(self):
         self.ensure_available()
         ensure_os()
         log("INFO", "Starting FlipCTL and deploying the app...")
-        run([SCRIPTS / "run-emulator.sh"], env=self.env)
+        run([sys.executable, SCRIPTS / "workflow.py", "run"], env=self.env)
         if not self.owns_container() or not self.running():
             raise RuntimeError("Preview container did not start or is not owned by this session.")
         self.started = True

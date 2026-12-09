@@ -1,7 +1,10 @@
 import importlib.machinery
 import importlib.util
+import copy
+import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -42,13 +45,103 @@ class WorkflowTests(unittest.TestCase):
             popen.assert_not_called()
 
     def test_import_requires_confirmation(self):
-        missing = subprocess.CompletedProcess([], 1, "")
-        with patch.object(workflow, "output", return_value=missing), \
+        with patch.object(workflow.workflow, "image_ready", return_value=False), \
              patch.object(workflow, "confirm", return_value=False), \
              patch.object(workflow, "run") as run:
             with self.assertRaisesRegex(RuntimeError, "declined"):
                 workflow.ensure_os()
             run.assert_not_called()
+
+    def test_confirmed_import_invokes_python_workflow(self):
+        with patch.object(workflow.workflow, "image_ready", return_value=False), \
+             patch.object(workflow, "confirm", return_value=True), \
+             patch.object(workflow, "require_tool", return_value=True), \
+             patch.object(workflow, "run") as run:
+            workflow.ensure_os()
+            run.assert_called_once_with(
+                [workflow.sys.executable, workflow.SCRIPTS / "workflow.py", "import-os"])
+
+    def test_build_and_preview_invoke_python_workflow(self):
+        preview = workflow.Preview()
+        with patch.object(workflow, "run") as run, \
+             patch.object(preview, "ensure_available"), \
+             patch.object(workflow, "ensure_os"), \
+             patch.object(preview, "owns_container", return_value=True), \
+             patch.object(preview, "running", return_value=True), \
+             patch.object(preview, "start_audio"):
+            preview.build()
+            preview.start()
+            self.assertEqual(run.call_args_list[0].args[0],
+                             [workflow.sys.executable, workflow.SCRIPTS / "workflow.py", "build"])
+            self.assertEqual(run.call_args_list[1].args[0],
+                             [workflow.sys.executable, workflow.SCRIPTS / "workflow.py", "run"])
+            self.assertEqual(run.call_args_list[1].kwargs["env"]["FLIPPER_SESSION_ID"], preview.session)
+
+
+class ConfigurationTests(unittest.TestCase):
+    def test_release_identity_changes_with_every_os_setting(self):
+        config = workflow.workflow.load_config()
+        original = workflow.workflow.os_image(config)
+        for key, value in {
+            "url": "https://example.com/another.img.zst",
+            "archive_sha256": "a" * 64,
+            "image_sha256": "b" * 64,
+            "partition_offset": 0,
+            "subvolume": "@Other",
+        }.items():
+            changed = copy.deepcopy(config)
+            changed["os"][key] = value
+            with self.subTest(key=key):
+                self.assertNotEqual(original, workflow.workflow.os_image(changed))
+
+    def test_image_metadata_and_docker_errors_are_not_ignored(self):
+        config = workflow.workflow.load_config()
+        found = subprocess.CompletedProcess([], 0, "sha256:example\n")
+        wrong = subprocess.CompletedProcess([], 0, "wrong\n")
+        with patch.object(workflow.workflow.subprocess, "run", side_effect=[found, wrong]):
+            with self.assertRaisesRegex(RuntimeError, "incorrect release metadata"):
+                workflow.workflow.image_ready(config)
+        with patch.object(workflow.workflow.subprocess, "run",
+                          side_effect=subprocess.CalledProcessError(1, ["docker"])):
+            with self.assertRaises(subprocess.CalledProcessError):
+                workflow.workflow.image_ready(config)
+
+    def test_import_rejects_bad_cached_image_without_overwriting(self):
+        config = workflow.workflow.load_config()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = root / "build" / "os-images" / f"{workflow.workflow.os_identity(config)}.img"
+            image.parent.mkdir(parents=True)
+            image.write_bytes(b"invalid image")
+            with patch.object(workflow.workflow, "ROOT", root), \
+                 patch.object(workflow.workflow, "image_ready", return_value=False), \
+                 patch.object(workflow.workflow, "run") as run:
+                with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                    workflow.workflow.import_os(config)
+                run.assert_not_called()
+            self.assertEqual(image.read_bytes(), b"invalid image")
+
+    def test_mount_overrides_permissions_and_creation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / "input"
+            source.mkdir()
+            state = root / "state"
+            config = {"mount": [
+                {"source": "unused", "target": "/inputs", "environment": "TEST_INPUT",
+                 "kind": "directory", "read_only": True},
+                {"source": str(state), "target": "/state", "environment": "TEST_STATE",
+                 "kind": "directory", "read_only": False, "create": True},
+            ]}
+            with patch.dict(os.environ, {"TEST_INPUT": str(source)}, clear=True):
+                args = workflow.workflow.mount_args(config)
+            self.assertIn(f"type=bind,src={source},dst=/inputs,readonly", args)
+            self.assertIn(f"type=bind,src={state},dst=/state", args)
+            self.assertIn("TEST_INPUT=/inputs", args)
+            self.assertTrue(state.is_dir())
+            config["mount"][0]["source"] = str(root / "missing")
+            with patch.dict(os.environ, {}, clear=True), self.assertRaisesRegex(RuntimeError, "Missing directory"):
+                workflow.workflow.mount_args(config)
 
 
 if __name__ == "__main__":

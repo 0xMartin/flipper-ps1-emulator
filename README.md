@@ -15,14 +15,41 @@ native library. Games, BIOS and core are not included.
 
 ## Local Docker preview
 
-Requires Python 3, Docker and curl; zstd is needed for the initial OS import,
+Requires Python 3.11 or newer, Docker and curl; zstd is needed for the initial OS import,
 and FFmpeg/ffplay for host audio. The managed launcher can start installed
 Docker Desktop on macOS and asks before installing missing tools with Homebrew.
 On first use it asks before importing the official Flipper OS image. The
-import downloads build 2515, verifies its SHA-256, expands a 6 GiB image under
+import defaults to build 2515, verifies its SHA-256, expands a 6 GiB image under
 `build/` and uses a privileged helper container to read its filesystem; it
 does not boot the OS. An interrupted import can be retried; the script
 verifies and reuses a complete disk image.
+An existing disk image in the old cache location is also reused after its
+SHA-256 is verified.
+
+### Build configuration
+
+Edit [`flipper-build.toml`](flipper-build.toml) to configure both the build
+and preview. Under `[os]`, change `url`, `archive_sha256`, and `image_sha256`
+together when selecting another release. Obtain the checksums from a trusted
+source and verify the release's partition offset and Btrfs subvolume as well:
+not every release necessarily has a compatible filesystem layout. The default
+is build 2515. The archive and decompressed image are verified separately.
+
+The OS configuration determines a separate Docker image tag and disk cache.
+Changing it requires another import; previously imported images are not removed.
+The older `flipper-os-local:latest` image is not reused automatically because
+its release cannot be verified. Import is requested interactively by
+`build.sh --emulator`, or explicitly run `python3 scripts/workflow.py import-os`.
+
+Each `[[mount]]` maps a host `source` (relative to the project or absolute) to
+a container `target`. `environment` is both the host override and the
+environment variable passed to the app with that target path. Set `kind` to
+`file` or `directory`, `read_only` to true or false, and optionally
+`create = true` for a writable directory. These are Docker bind mounts, not copies;
+changes in writable mounts persist on the host. `[build]` selects the builder,
+cache paths and packaging files; `[app]` and `[emulator]` select the app name
+and preview settings. Packaging files and app code must agree with the
+configured name and paths.
 
 Place an ARM64 `pcsx_rearmed_libretro.so` in `build/cores/`, BIOS files in
 `system/` and games in `roms/`. The library searches recursively for CUE, CHD,
@@ -73,7 +100,7 @@ If the port is occupied, set a free `FLIPPER_PORT`.
 
 Open http://localhost:18899/ by default. To start FlipCTL without the managed
 launcher or the app, use
-`./scripts/run-emulator.sh --ui-only`. `FLIPPER_PORT` and `FLIPPER_CONTAINER`
+`python3 scripts/workflow.py run --ui-only`. `FLIPPER_PORT` and `FLIPPER_CONTAINER`
 select a different port and container name. `PS1_CORE`, `PS1_ROMS_DIR`,
 `PS1_SYSTEM_DIR` and `PS1_SAVE_DIR` override the default absolute host paths.
 Saves default to `saves/flipper-ps1/`. ROMs with a unique filename keep the
@@ -85,22 +112,6 @@ Back saves and returns to the selected game's page. Close the game before
 stopping the container with `docker stop flipper-ps1`; the launcher will not
 replace an existing container. Audio is played by the host, not streamed to
 the browser.
-
-### Legacy deployment
-
-If the emulator is running, first press **Back** in the game and wait for the
-game page to reappear and progress to save. Then run
-`./scripts/redeploy-emulator.sh`. It builds and tests the AppImage, stops the
-old container automatically without an Enter prompt, and launches the new
-build. If saving fails, do not run the script until the on-screen retry
-instructions have been followed. Finally, reload http://localhost:18899/ and
-select the game.
-
-The rebuild does not touch the running container or its saves, and restarting
-keeps saves in `saves/flipper-ps1/`. If `FLIPPER_CONTAINER` or `FLIPPER_PORT`
-was customized, use that container name and port instead. This legacy command
-restarts the container; the managed launcher's `reload` instead keeps it
-running.
 
 ## Flipper OS
 
