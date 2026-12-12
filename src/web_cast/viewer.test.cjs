@@ -8,7 +8,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
   .replace(/\nconnect\(\);\s*$/, '\n');
 
 function viewer() {
-  const state = { now: 0, starts: [], stops: 0, acks: [], errors: [] };
+  const state = { now: 0, starts: [], stops: 0, acks: [], errors: [], warnings: [] };
   const element = { addEventListener() {}, getContext() { return {}; } };
   const audio = {
     state: 'running',
@@ -30,7 +30,7 @@ function viewer() {
     performance: { now: () => 0 },
     Date: { now: () => 1000000 },
     setInterval() {},
-    console: { error: error => state.errors.push(error) },
+    console: { error: error => state.errors.push(error), warn: error => state.warnings.push(error) },
     WebSocket: { OPEN: 1 },
     audio, connection: { readyState: 1, send: type => state.acks.push(type) },
   });
@@ -49,6 +49,14 @@ function viewer() {
     '({gaps:audioUnderruns,resets:audioOverruns,stale:audioStale,queued:nextAudio-audioContext.currentTime})',
     scope,
   ) });
+  state.rtc = stats => {
+    scope.stats = stats;
+    return vm.runInContext('rtcSummary(stats)', scope);
+  };
+  state.receiverDelay = receiver => {
+    scope.receiver = receiver;
+    return vm.runInContext('setReceiverDelay(receiver)', scope);
+  };
   return state;
 }
 
@@ -93,4 +101,39 @@ test('stale or invalid PCM is acknowledged without scheduling bad audio', async 
   assert.equal(player.errors.length, 1);
   assert.equal(player.starts.length, 0);
   assert.deepEqual(player.acks, ['a', 'a']);
+});
+
+test('WebRTC buffer, decode and loss use recent deltas rather than lifetime averages', () => {
+  const player = viewer();
+  const video = { id: 'video', type: 'inbound-rtp', kind: 'video', framesPerSecond: 30,
+    jitterBufferDelay: 20, jitterBufferEmittedCount: 200, jitterBufferMinimumDelay: 10,
+    jitterBufferTargetDelay: 20, totalDecodeTime: 1, framesDecoded: 200,
+    packetsReceived: 1000, packetsLost: 10 };
+  const report = item => new Map([
+    ['video', item],
+    ['transport', { type: 'transport', selectedCandidatePairId: 'active' }],
+    ['active', { type: 'candidate-pair', currentRoundTripTime: 0.015 }],
+    ['unused', { type: 'candidate-pair', currentRoundTripTime: 1 }],
+  ]);
+  assert.match(player.rtc(report(video)), /buffer n\/a/);
+  const text = player.rtc(report({ ...video, jitterBufferDelay: 60, jitterBufferEmittedCount: 300,
+    jitterBufferMinimumDelay: 14, jitterBufferTargetDelay: 50, totalDecodeTime: 1.2,
+    framesDecoded: 300, packetsReceived: 1099, packetsLost: 11 }));
+  assert.match(text, /buffer 400 ms/);
+  assert.match(text, /min 40 ms, target 300 ms/);
+  assert.match(text, /RTT 15 ms/);
+  assert.match(text, /loss 1\.0%/);
+  assert.match(text, /decode 2 ms/);
+  assert.match(player.rtc(report({ ...video, jitterBufferDelay: undefined })), /buffer n\/a/);
+});
+
+test('unsupported receiver hints are explicit and a failed setter does not suppress the other hint', () => {
+  const player = viewer();
+  assert.equal(player.receiverDelay({}), false);
+  const receiver = { playoutDelayHint: 1,
+    get jitterBufferTarget() { return 1; },
+    set jitterBufferTarget(value) { throw Error('Unsupported target'); } };
+  assert.equal(player.receiverDelay(receiver), true);
+  assert.equal(receiver.playoutDelayHint, 0);
+  assert.equal(player.warnings.length, 1);
 });

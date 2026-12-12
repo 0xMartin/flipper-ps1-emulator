@@ -17,8 +17,10 @@ use webrtc::peer_connection::configuration::RTCConfiguration;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
 use webrtc::peer_connection::RTCPeerConnection;
+use webrtc::rtp::extension::playout_delay_extension::PlayoutDelayExtension;
+use webrtc::rtp::extension::HeaderExtension;
 use webrtc::rtp_transceiver::rtp_codec::{
-    RTCRtpCodecCapability, RTCRtpCodecParameters, RTPCodecType,
+    RTCRtpCodecCapability, RTCRtpCodecParameters, RTCRtpHeaderExtensionCapability, RTPCodecType,
 };
 use webrtc::rtp_transceiver::RTCPFeedback;
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
@@ -47,7 +49,7 @@ impl Rtc {
                 typ: "nack".into(),
                 parameter: "pli".into(),
             }],
-            ..Default::default()
+            send_encodings: Vec::new(),
         };
         let audio_codec = RTCRtpCodecCapability {
             mime_type: MIME_TYPE_OPUS.into(),
@@ -64,6 +66,17 @@ impl Rtc {
                     ..Default::default()
                 },
                 RTPCodecType::Video,
+            )
+            .map_err(|error| error.to_string())?;
+        media
+            .register_header_extension(
+                RTCRtpHeaderExtensionCapability {
+                    uri: HeaderExtension::PlayoutDelay(PlayoutDelayExtension::default())
+                        .uri()
+                        .into_owned(),
+                },
+                RTPCodecType::Video,
+                None,
             )
             .map_err(|error| error.to_string())?;
         media
@@ -170,6 +183,19 @@ impl Rtc {
                 });
             }
         };
+        let delay_uri = HeaderExtension::PlayoutDelay(PlayoutDelayExtension::default()).uri();
+        let low_delay = answer.sdp.lines().any(|line| {
+            line.starts_with("a=extmap:")
+                && line.split_whitespace().nth(1) == Some(delay_uri.as_ref())
+        });
+        eprintln!(
+            "WebRTC viewer: RTP playout-delay {}",
+            if low_delay {
+                "negotiated (request 0 ms)"
+            } else {
+                "not negotiated; browser may buffer media"
+            }
+        );
         self.peers.lock().await.push(peer.clone());
         let owner = Arc::downgrade(self);
         tokio::spawn(async move {
@@ -293,12 +319,17 @@ impl Encoder {
         self.runtime.block_on(async {
             match tokio::time::timeout(
                 Duration::from_millis(60),
-                track.write_sample(&webrtc::media::Sample {
-                    data: bytes.into(),
-                    duration,
-                    prev_dropped_packets: dropped,
-                    ..Default::default()
-                }),
+                track.write_sample_with_extensions(
+                    &webrtc::media::Sample {
+                        data: bytes.into(),
+                        duration,
+                        prev_dropped_packets: dropped,
+                        ..Default::default()
+                    },
+                    &[HeaderExtension::PlayoutDelay(
+                        PlayoutDelayExtension::default(),
+                    )],
+                ),
             )
             .await
             {
@@ -435,6 +466,126 @@ impl Resampler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn encoded_video_negotiates_and_carries_zero_playout_delay() {
+        let config = Config {
+            transport: super::super::config::TransportMode::WebRtc,
+            network: super::super::config::NetworkMode::Lan,
+            bind: std::net::Ipv4Addr::UNSPECIFIED,
+            advertised: None,
+            port: 0,
+            udp_port: 0,
+            width: 320,
+            fps: 60,
+        };
+        let rtc = Arc::new(Rtc::new(&config).await.unwrap());
+        let mut media = MediaEngine::default();
+        media.register_default_codecs().unwrap();
+        let uri = HeaderExtension::PlayoutDelay(PlayoutDelayExtension::default()).uri();
+        media
+            .register_header_extension(
+                RTCRtpHeaderExtensionCapability {
+                    uri: uri.clone().into_owned(),
+                },
+                RTPCodecType::Video,
+                None,
+            )
+            .unwrap();
+        let receiver = APIBuilder::new()
+            .with_media_engine(media)
+            .build()
+            .new_peer_connection(RTCConfiguration::default())
+            .await
+            .unwrap();
+        for kind in [RTPCodecType::Video, RTPCodecType::Audio] {
+            receiver.add_transceiver_from_kind(kind, Some(
+                webrtc::rtp_transceiver::RTCRtpTransceiverInit {
+                    direction: webrtc::rtp_transceiver::rtp_transceiver_direction::RTCRtpTransceiverDirection::Recvonly,
+                    ..Default::default()
+                },
+            )).await.unwrap();
+        }
+        let (sender, received) = tokio::sync::oneshot::channel();
+        let mut sender = Some(sender);
+        receiver.on_track(Box::new(move |track, _, _| {
+            let sender = if track.kind() == RTPCodecType::Video {
+                sender.take()
+            } else {
+                None
+            };
+            Box::pin(async move {
+                if let Some(sender) = sender {
+                    let _ = sender.send(track.read_rtp().await.map(|(packet, _)| packet));
+                }
+            })
+        }));
+        let mut gathering = receiver.gathering_complete_promise().await;
+        receiver
+            .set_local_description(receiver.create_offer(None).await.unwrap())
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(3), gathering.recv())
+            .await
+            .unwrap();
+        let answer = rtc
+            .offer(receiver.local_description().await.unwrap())
+            .await
+            .unwrap();
+        let line = answer
+            .sdp
+            .lines()
+            .find(|line| {
+                line.starts_with("a=extmap:")
+                    && line.split_whitespace().nth(1) == Some(uri.as_ref())
+            })
+            .expect("Low-delay extension must be negotiated in the answer");
+        let id = line
+            .trim_start_matches("a=extmap:")
+            .split([' ', '/'])
+            .next()
+            .unwrap()
+            .parse::<u8>()
+            .unwrap();
+        receiver.set_remote_description(answer).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while receiver.connection_state() != RTCPeerConnectionState::Connected {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let encoder_rtc = rtc.clone();
+        let handle = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let mut encoder = Encoder::new(encoder_rtc, 320, 60, handle).unwrap();
+            encoder
+                .video(Video {
+                    frame: crate::emulation::libretro::Frame {
+                        pixels: 0xff0000u32.to_ne_bytes().repeat(320 * 240),
+                        width: 320,
+                        height: 240,
+                        pitch: 1280,
+                        format: 1,
+                    },
+                    timestamp: super::super::timestamp(),
+                })
+                .unwrap();
+        })
+        .await
+        .unwrap();
+        let packet = tokio::time::timeout(Duration::from_secs(3), received)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            packet.header.get_extension(id).unwrap().as_ref(),
+            &[0, 0, 0]
+        );
+        receiver.close().await.unwrap();
+        rtc.close().await;
+    }
+
     #[test]
     fn resamples_continuously_and_limits_packet_size() {
         let mut resampler = Resampler::default();

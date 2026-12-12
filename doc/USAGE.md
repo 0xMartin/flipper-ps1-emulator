@@ -154,7 +154,13 @@ server; reconnecting is supported. NetworkManager cleanup failures are reported.
   Video targets 2 Mbit/s for width limits up to 640, or 8 Mbit/s for larger
   limits such as the enhanced preset. Both modes still drop stale frames
   rather than accumulating a playback buffer.
-  Supported browsers receive minimum-delay playout hints; PCM drops advance the
+  The sender negotiates the RTP `playout-delay` extension and requests
+  0 ms minimum/maximum smoothing delay on video packets. This also reaches
+  compatible older WebRTC stacks without the newer JavaScript receiver APIs.
+  Supported browsers additionally receive minimum-delay JavaScript hints.
+  These are best-effort requests, not enforceable limits on network,
+  audio/video synchronization, or TV hardware/display buffering.
+  PCM drops advance the
   RTP audio clock instead of compressing its timeline or replaying stale sound.
   Unsupported builds report an error rather than silently switching transport.
 
@@ -176,7 +182,19 @@ on the device, game, codec, browser, and TV processing. These are expectations,
 not measured Flipper One guarantees. Enable the TV's game mode and prefer
 Ethernet or uncongested 5 GHz Wi-Fi. The WebSocket indicator estimates capture
 age after clock calibration; the WebRTC indicator shows decoder FPS and
-average jitter-buffer delay, **not** true end-to-end latency.
+average jitter-buffer delay over the last approximately two seconds,
+**not** true end-to-end latency. Its minimum/target values, selected-connection
+RTT, network jitter, recent packet loss, decode time, and negotiated RTP / JS
+hint support help distinguish network stalls from receiver buffering.
+Unsupported statistics are shown as `n/a`, not zero. Hover the status text to
+read the full report if it is truncated.
+
+After updating the app, **reload the TV/browser page too**. Automatic WebSocket
+or WebRTC reconnection does not replace the JavaScript in an already-open page.
+If playback is immediate on the host browser but the TV's buffer keeps growing,
+compare wired Ethernet with Wi-Fi and disable TV motion interpolation / enable
+game mode where available. Increasing the stream resolution or bitrate is not
+a remedy for growing latency and can worsen congestion.
 
 Headless audio scheduling regression tests require Node.js 18 or newer and no
 npm dependencies: `node --test src/web_cast/viewer.test.cjs`.

@@ -32,10 +32,45 @@ document.addEventListener('touchstart',event=>{
 let socket,peer,audioContext,audioEnabled=false,offset=0,nextAudio=0,frames=0,lastFps=performance.now(),fps=0;
 let stopped=false,retry,sourceNodes=new Set();
 let rtcMode=false;
+let rtcPrevious,rtcRtpLowDelay=false,rtcHints={video:false,audio:false};
 const AUDIO_RESERVE=0.08,AUDIO_LIMIT=0.2,AUDIO_MAX_AGE=250;
 let audioUnderruns=0,audioOverruns=0,audioStale=0;
 function setStatus(text){statusEl.textContent=text;statusEl.title=text}
 function fail(error){setStatus(String(error.message||error));console.error(error)}
+function setReceiverDelay(receiver){
+  let applied=false;
+  for(const property of ['jitterBufferTarget','playoutDelayHint']){
+    if(!(property in receiver))continue;
+    try{receiver[property]=0;applied=true}
+    catch(error){console.warn(`Low-latency ${property} unavailable`,error)}
+  }
+  return applied;
+}
+function meanDeltaMs(report,previous,total,count){
+  if(!previous||![report[total],previous[total],report[count],previous[count]].every(Number.isFinite))return null;
+  const elapsed=report[total]-previous[total],units=report[count]-previous[count];
+  return elapsed>=0&&units>0?elapsed/units*1000:null;
+}
+function rtcSummary(stats){
+  const reports=Array.from(stats.values()),report=reports.find(item=>item.type==='inbound-rtp'&&(item.kind||item.mediaType)==='video');
+  if(!report)return 'WebRTC: waiting for video';
+  const previous=rtcPrevious&&rtcPrevious.id===report.id?rtcPrevious:null;
+  rtcPrevious={...report};
+  const ms=value=>Number.isFinite(value)?`${Math.round(value)} ms`:'n/a';
+  const buffer=meanDeltaMs(report,previous,'jitterBufferDelay','jitterBufferEmittedCount');
+  const minimum=meanDeltaMs(report,previous,'jitterBufferMinimumDelay','jitterBufferEmittedCount');
+  const target=meanDeltaMs(report,previous,'jitterBufferTargetDelay','jitterBufferEmittedCount');
+  const decode=meanDeltaMs(report,previous,'totalDecodeTime','framesDecoded');
+  const transport=reports.find(item=>item.type==='transport'&&item.selectedCandidatePairId);
+  const pair=transport?stats.get(transport.selectedCandidatePairId):reports.find(item=>item.type==='candidate-pair'&&item.state==='succeeded'&&item.nominated);
+  let loss='n/a';
+  if(previous&&[report.packetsReceived,previous.packetsReceived,report.packetsLost,previous.packetsLost].every(Number.isFinite)){
+    const received=report.packetsReceived-previous.packetsReceived,lost=Math.max(0,report.packetsLost-previous.packetsLost);
+    if(received>=0&&received+lost>0)loss=`${(lost/(received+lost)*100).toFixed(1)}%`;
+  }
+  const fps=Number.isFinite(report.framesPerSecond)?Math.round(report.framesPerSecond):'n/a';
+  return `${fps} FPS · RTP hint:${rtcRtpLowDelay?'on':'off'} JS:${rtcHints.video?'on':'off'}/${rtcHints.audio?'on':'off'} · buffer ${ms(buffer)} (2s, not end-to-end; min ${ms(minimum)}, target ${ms(target)}) · RTT ${ms(pair&&Number.isFinite(pair.currentRoundTripTime)?pair.currentRoundTripTime*1000:null)} · jitter ${ms(Number.isFinite(report.jitter)?report.jitter*1000:null)} · loss ${loss} · decode ${ms(decode)}`;
+}
 function acknowledge(type){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(type)}
 function countFrame(age){
   frames++;const now=performance.now();
@@ -124,13 +159,11 @@ async function connect(){
     }else{
       if(!window.RTCPeerConnection)throw Error('This browser does not support WebRTC');
       canvas.style.display='none';video.style.display='block';
+      rtcPrevious=undefined;rtcRtpLowDelay=false;rtcHints={video:false,audio:false};
       peer=new RTCPeerConnection({iceServers:[]});
       peer.addTransceiver('video',{direction:'recvonly'});peer.addTransceiver('audio',{direction:'recvonly'});
       peer.ontrack=event=>{
-        try{
-          if('jitterBufferTarget' in event.receiver)event.receiver.jitterBufferTarget=0;
-          if('playoutDelayHint' in event.receiver)event.receiver.playoutDelayHint=0;
-        }catch(error){console.warn('Low-latency playout hint unavailable',error)}
+        rtcHints[event.track.kind]=setReceiverDelay(event.receiver);
         if(!video.srcObject)video.srcObject=new MediaStream();
         video.srcObject.addTrack(event.track);video.play().catch(fail);
       };
@@ -149,7 +182,9 @@ async function connect(){
       });
       const answer=await fetch('/offer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(peer.localDescription)});
       if(!answer.ok)throw Error(await answer.text());
-      await peer.setRemoteDescription(await answer.json());
+      const description=await answer.json();
+      rtcRtpLowDelay=description.sdp.split(/\r?\n/).some(line=>line.startsWith('a=extmap:')&&line.split(/\s+/)[1]==='http://www.webrtc.org/experiments/rtp-hdrext/playout-delay');
+      await peer.setRemoteDescription(description);
     }
   }catch(error){
     fail(error);
@@ -160,13 +195,8 @@ async function connect(){
 setInterval(async()=>{
   if(!peer||peer.connectionState!=='connected')return;
   try{
-    const stats=await peer.getStats();
-    for(const report of stats.values()){
-      if(report.type==='inbound-rtp'&&report.kind==='video'){
-        const delay=report.jitterBufferEmittedCount?report.jitterBufferDelay/report.jitterBufferEmittedCount*1000:0;
-        setStatus(`${Math.round(report.framesPerSecond||0)} FPS · ${Math.round(delay)} ms jitter buffer (not end-to-end)`);
-      }
-    }
+    const current=peer,stats=await current.getStats();
+    if(peer===current)setStatus(rtcSummary(stats));
   }catch(error){fail(error)}
 },2000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearAudio()});
