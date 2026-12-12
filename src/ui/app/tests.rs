@@ -210,7 +210,9 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     window.set_controller(crate::ui::controller::render(1).unwrap());
     render_window(&platform_window);
     let capture = std::sync::Arc::new(crate::web_cast::Capture::default());
-    let mut cast_config = crate::web_cast::config::Config::from_env(TransportMode::WebSocket, NetworkMode::Lan).unwrap();
+    let mut cast_config =
+        crate::web_cast::config::Config::from_env(TransportMode::WebSocket, NetworkMode::Lan)
+            .unwrap();
     cast_config.bind = std::net::Ipv4Addr::LOCALHOST;
     cast_config.advertised = Some(std::net::Ipv4Addr::LOCALHOST);
     cast_config.port = 0;

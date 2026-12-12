@@ -217,7 +217,9 @@ fn encode_loop(
         }
         if Instant::now() >= next_telemetry {
             let measurements = telemetry.sample();
-            let mut status = status.lock().map_err(|_| "Cast telemetry state is poisoned")?;
+            let mut status = status
+                .lock()
+                .map_err(|_| "Cast telemetry state is poisoned")?;
             status.telemetry = measurements;
             status.dropped_video = capture.video.dropped();
             status.dropped_audio = capture.audio.dropped();
@@ -362,7 +364,9 @@ mod tests {
     #[test]
     fn unsupported_webrtc_does_not_start_a_websocket_fallback() {
         let capture = Arc::new(Capture::default());
-        let error = Session::start(config(TransportMode::WebRtc, 0), capture.clone()).err().unwrap();
+        let error = Session::start(config(TransportMode::WebRtc, 0), capture.clone())
+            .err()
+            .unwrap();
         assert!(error.contains("cast-webrtc"));
         assert!(!capture.active.load(Ordering::Acquire));
     }

@@ -20,6 +20,7 @@ const statusEl=document.getElementById('status'),canvas=document.getElementById(
 const context=canvas.getContext('2d'),video=document.getElementById('video');
 let socket,peer,audioContext,audioEnabled=false,offset=0,nextAudio=0,frames=0,lastFps=performance.now(),fps=0;
 let stopped=false,retry,sourceNodes=new Set();
+let rtcMode=false;
 function fail(error){statusEl.textContent=String(error.message||error);console.error(error)}
 function acknowledge(type){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(type)}
 function countFrame(age){
@@ -30,8 +31,13 @@ function countFrame(age){
 function clearAudio(){for(const source of sourceNodes)source.stop();sourceNodes.clear();nextAudio=0}
 document.getElementById('audio').onclick=async()=>{
   try{
-    if(!audioContext)audioContext=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
-    await audioContext.resume();audioEnabled=!audioEnabled;video.muted=!audioEnabled;
+    if(!rtcMode){
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)throw Error('This browser does not support Web Audio');
+      if(!audioContext)audioContext=new Audio({latencyHint:'interactive'});
+      await audioContext.resume();
+    }
+    audioEnabled=!audioEnabled;video.muted=!audioEnabled;
     if(!audioEnabled)clearAudio();
     document.getElementById('audio').textContent=audioEnabled?'Mute audio':'Enable audio';
     if(peer)await video.play();
@@ -83,6 +89,7 @@ async function connect(){
     const start=Date.now(),response=await fetch('/status',{cache:'no-store'});
     if(!response.ok)throw Error('Server unavailable');
     const config=await response.json();offset=config.time-(start+Date.now())/2;
+    rtcMode=config.mode==='WebRTC';
     if(config.mode==='WebSocket'){
       video.style.display='none';canvas.style.display='block';
       socket=new WebSocket(`ws://${location.host}/ws`);socket.binaryType='arraybuffer';

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Semaphore};
+use webrtc::api::interceptor_registry::configure_rtcp_reports;
 use webrtc::api::media_engine::{MediaEngine, MIME_TYPE_H264, MIME_TYPE_OPUS};
 use webrtc::api::setting_engine::SettingEngine;
 use webrtc::api::{APIBuilder, API};
@@ -19,6 +20,7 @@ use webrtc::peer_connection::RTCPeerConnection;
 use webrtc::rtp_transceiver::rtp_codec::{
     RTCRtpCodecCapability, RTCRtpCodecParameters, RTPCodecType,
 };
+use webrtc::rtp_transceiver::RTCPFeedback;
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
 /// Shared local signaling endpoint and media tracks, limited to four viewers.
@@ -41,6 +43,10 @@ impl Rtc {
             clock_rate: 90000,
             sdp_fmtp_line: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"
                 .into(),
+            rtcp_feedback: vec![RTCPFeedback {
+                typ: "nack".into(),
+                parameter: "pli".into(),
+            }],
             ..Default::default()
         };
         let audio_codec = RTCRtpCodecCapability {
@@ -95,6 +101,9 @@ impl Rtc {
             api: APIBuilder::new()
                 .with_media_engine(media)
                 .with_setting_engine(settings)
+                .with_interceptor_registry(configure_rtcp_reports(
+                    webrtc::interceptor::registry::Registry::new(),
+                ))
                 .build(),
             video: Arc::new(TrackLocalStaticSample::new(
                 video_codec,
