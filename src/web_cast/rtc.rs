@@ -375,17 +375,30 @@ impl Resampler {
             self.next_index = None;
         }
         if let Some(expected) = self.next_index {
-            let missing = audio.sample_index.checked_sub(expected).ok_or("WebRTC PCM clock moved backwards")?;
+            let missing = audio
+                .sample_index
+                .checked_sub(expected)
+                .ok_or("WebRTC PCM clock moved backwards")?;
             if missing > 0 {
-                self.skipped = self.skipped.saturating_add(missing.saturating_mul(48000) / self.rate as u64)
-                    .saturating_add((self.pending.len() / 2) as u64);
+                let buffered = ((self.source.len() as f64 - self.position).max(0.0) * 48000.0
+                    / self.rate as f64)
+                    .round() as u64;
+                self.skipped = self
+                    .skipped
+                    .saturating_add(missing.saturating_mul(48000) / self.rate as u64)
+                    .saturating_add((self.pending.len() / 2) as u64)
+                    .saturating_add(buffered);
                 self.source.clear();
                 self.pending.clear();
                 self.position = 0.0;
             }
         }
-        self.next_index = Some(audio.sample_index.checked_add((audio.samples.len() / 2) as u64)
-            .ok_or("WebRTC PCM clock overflow")?);
+        self.next_index = Some(
+            audio
+                .sample_index
+                .checked_add((audio.samples.len() / 2) as u64)
+                .ok_or("WebRTC PCM clock overflow")?,
+        );
         self.source.extend(
             audio
                 .samples
@@ -446,8 +459,22 @@ mod tests {
     #[test]
     fn dropped_audio_advances_rtp_clock_without_replaying_old_pcm() {
         let mut resampler = Resampler::default();
-        resampler.push(Pcm { samples: vec![111; 960], rate: 48000, timestamp: 0, sample_index: 0 }).unwrap();
-        let packets = resampler.push(Pcm { samples: vec![222; 3840], rate: 48000, timestamp: 0, sample_index: 2880 }).unwrap();
+        resampler
+            .push(Pcm {
+                samples: vec![111; 960],
+                rate: 48000,
+                timestamp: 0,
+                sample_index: 0,
+            })
+            .unwrap();
+        let packets = resampler
+            .push(Pcm {
+                samples: vec![222; 3840],
+                rate: 48000,
+                timestamp: 0,
+                sample_index: 2880,
+            })
+            .unwrap();
         assert_eq!(packets[0].1, 3);
         assert!(packets[0].0.iter().all(|&sample| sample == 222));
         assert!(resampler.skipped < 960);

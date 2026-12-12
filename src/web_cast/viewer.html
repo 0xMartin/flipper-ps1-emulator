@@ -101,8 +101,10 @@ async function connect(){
       peer=new RTCPeerConnection({iceServers:[]});
       peer.addTransceiver('video',{direction:'recvonly'});peer.addTransceiver('audio',{direction:'recvonly'});
       peer.ontrack=event=>{
-        if('jitterBufferTarget' in event.receiver)event.receiver.jitterBufferTarget=0;
-        if('playoutDelayHint' in event.receiver)event.receiver.playoutDelayHint=0;
+        try{
+          if('jitterBufferTarget' in event.receiver)event.receiver.jitterBufferTarget=0;
+          if('playoutDelayHint' in event.receiver)event.receiver.playoutDelayHint=0;
+        }catch(error){console.warn('Low-latency playout hint unavailable',error)}
         if(!video.srcObject)video.srcObject=new MediaStream();
         video.srcObject.addTrack(event.track);video.play().catch(fail);
       };

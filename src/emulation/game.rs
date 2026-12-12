@@ -211,11 +211,14 @@ fn run(
                     samples: result.audio[start..].to_vec(),
                     rate: core.sample_rate.round() as u32,
                     timestamp: captured_at,
-                    sample_index: sample_index + (start / 2) as u64,
+                    sample_index: sample_index
+                        .checked_add((start / 2) as u64)
+                        .ok_or("Core audio clock overflow")?,
                 });
             }
         }
-        sample_index = sample_index.checked_add((result.audio.len() / 2) as u64)
+        sample_index = sample_index
+            .checked_add((result.audio.len() / 2) as u64)
             .ok_or("Core audio clock overflow")?;
         if let Some(frame) = result.video {
             let pixels = pipeline.process(&frame)?;
