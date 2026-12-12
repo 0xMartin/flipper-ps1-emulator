@@ -9,17 +9,20 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::{watch, Semaphore};
+use tokio::sync::{broadcast, watch, Semaphore};
 
-const DEADLINE: Duration = Duration::from_millis(250);
+const DEADLINE: Duration = Duration::from_millis(750);
+const AUDIO_HISTORY: usize = 16;
+const AUDIO_MAX_AGE: u64 = 100;
 
 #[derive(Clone)]
 struct Web {
     video: watch::Receiver<Arc<Vec<u8>>>,
-    audio: watch::Receiver<Arc<Vec<u8>>>,
+    audio: broadcast::Sender<Arc<Pcm>>,
     clients: Arc<Semaphore>,
     mode: TransportMode,
     status: Arc<Mutex<Status>>,
@@ -29,7 +32,7 @@ struct Web {
 
 struct SocketTransport {
     video: watch::Sender<Arc<Vec<u8>>>,
-    audio: watch::Sender<Arc<Vec<u8>>>,
+    audio: broadcast::Sender<Arc<Pcm>>,
     width: u32,
 }
 
@@ -51,13 +54,8 @@ impl CastTransport for SocketTransport {
     }
 
     fn audio(&mut self, audio: Pcm) -> Result<(), String> {
-        let mut packet = vec![2];
-        packet.extend_from_slice(&audio.timestamp.to_le_bytes());
-        packet.extend_from_slice(&audio.rate.to_le_bytes());
-        for sample in audio.samples {
-            packet.extend_from_slice(&sample.to_le_bytes());
-        }
-        self.audio.send_replace(Arc::new(packet));
+        // No subscribers is normal: discard audio rather than buffering for future viewers.
+        let _ = self.audio.send(Arc::new(audio));
         Ok(())
     }
 }
@@ -78,7 +76,7 @@ pub(super) fn run(
         .map_err(|error| error.to_string())?;
     runtime.block_on(async {
         let (video_tx, video_rx) = watch::channel(Arc::new(Vec::new()));
-        let (audio_tx, audio_rx) = watch::channel(Arc::new(Vec::new()));
+        let (audio_tx, _) = broadcast::channel(AUDIO_HISTORY);
         #[cfg(feature = "cast-webrtc")]
         let rtc = if config.transport == TransportMode::WebRtc {
             match super::rtc::Rtc::new(&config).await {
@@ -93,7 +91,7 @@ pub(super) fn run(
         };
         let web = Web {
             video: video_rx,
-            audio: audio_rx,
+            audio: audio_tx.clone(),
             clients: Arc::new(Semaphore::new(4)),
             mode: config.transport,
             status: status.clone(),
@@ -282,8 +280,11 @@ async fn send(socket: &mut WebSocket, packet: Arc<Vec<u8>>) -> Result<(), String
 }
 
 async fn socket_loop(mut socket: WebSocket, mut web: Web) -> Result<(), String> {
+    let mut audio = web.audio.subscribe();
     let mut video_pending = None;
     let mut audio_pending = None;
+    let mut deadline = tokio::time::interval(Duration::from_millis(20));
+    deadline.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
             message = socket.recv() => match message {
@@ -299,18 +300,81 @@ async fn socket_loop(mut socket: WebSocket, mut web: Web) -> Result<(), String> 
                 let packet = web.video.borrow_and_update().clone();
                 if fresh(&packet, 100) { send(&mut socket, packet).await?; video_pending = Some(Instant::now()); }
             },
-            result = web.audio.changed(), if audio_pending.is_none() => {
-                if result.is_err() { return Ok(()); }
-                let packet = web.audio.borrow_and_update().clone();
-                if fresh(&packet, 100) { send(&mut socket, packet).await?; audio_pending = Some(Instant::now()); }
+            result = audio.recv(), if audio_pending.is_none() => {
+                let first = match result {
+                    Ok(chunk) => chunk,
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => return Ok(()),
+                };
+                let mut chunks = vec![first];
+                for _ in 1..AUDIO_HISTORY {
+                    match audio.try_recv() {
+                        Ok(chunk) => chunks.push(chunk),
+                        Err(broadcast::error::TryRecvError::Lagged(_)) => continue,
+                        Err(broadcast::error::TryRecvError::Empty | broadcast::error::TryRecvError::Closed) => break,
+                    }
+                }
+                if let Some(packet) = audio_packet(chunks)? {
+                    send(&mut socket, packet).await?;
+                    audio_pending = Some(Instant::now());
+                }
             },
-            _ = tokio::time::sleep(Duration::from_millis(20)) => {
+            _ = deadline.tick() => {
                 if video_pending.into_iter().chain(audio_pending).any(|start: Instant| start.elapsed() > DEADLINE) {
                     return Err("Viewer acknowledgement timeout; stale stream dropped".into());
                 }
             }
         }
     }
+}
+
+/// Packs the newest contiguous suffix of `chunks`, limited to 100 ms of fresh stereo PCM.
+fn audio_packet(
+    chunks: impl IntoIterator<Item = Arc<Pcm>>,
+) -> Result<Option<Arc<Vec<u8>>>, String> {
+    let mut queued: VecDeque<Arc<Pcm>> = VecDeque::new();
+    let mut samples = 0;
+    for chunk in chunks {
+        if super::timestamp().saturating_sub(chunk.timestamp) > AUDIO_MAX_AGE {
+            continue;
+        }
+        let limit = chunk.rate as usize / 10 * 2;
+        if chunk.rate == 0
+            || chunk.samples.is_empty()
+            || chunk.samples.len() % 2 != 0
+            || chunk.samples.len() > limit
+        {
+            return Err("Invalid cast stereo PCM chunk".into());
+        }
+        if queued.back().is_some_and(|last| {
+            last.rate != chunk.rate
+                || last
+                    .sample_index
+                    .checked_add((last.samples.len() / 2) as u64)
+                    != Some(chunk.sample_index)
+        }) {
+            queued.clear();
+            samples = 0;
+        }
+        samples += chunk.samples.len();
+        queued.push_back(chunk);
+        while samples > limit {
+            samples -= queued.pop_front().unwrap().samples.len();
+        }
+    }
+    let Some(first) = queued.front() else {
+        return Ok(None);
+    };
+    let mut packet = Vec::with_capacity(13 + samples * 2);
+    packet.push(2);
+    packet.extend_from_slice(&first.timestamp.to_le_bytes());
+    packet.extend_from_slice(&first.rate.to_le_bytes());
+    for chunk in queued {
+        for sample in &chunk.samples {
+            packet.extend_from_slice(&sample.to_le_bytes());
+        }
+    }
+    Ok(Some(Arc::new(packet)))
 }
 
 fn fresh(packet: &[u8], age_limit: u64) -> bool {
@@ -445,7 +509,30 @@ mod tests {
                     for color in 0..20 {
                         frame(&capture, color);
                     }
-                    let response = tokio::time::timeout(Duration::from_secs(1), client.next()).await.unwrap();
+                    let end = tokio::time::Instant::now() + Duration::from_secs(1);
+                    let mut audio_tick = tokio::time::interval(Duration::from_millis(10));
+                    let mut sample_index = 0;
+                    let response = loop {
+                        tokio::select! {
+                            _ = audio_tick.tick() => {
+                                capture.audio.push(Pcm {
+                                    samples: vec![0; 882],
+                                    rate: 44100,
+                                    timestamp: super::super::timestamp(),
+                                    sample_index,
+                                });
+                                sample_index += 441;
+                            }
+                            response = tokio::time::timeout_at(end, client.next()) => {
+                                let response = response.unwrap();
+                                if matches!(response, Some(Ok(ClientMessage::Binary(ref packet))) if packet[0] == 2) {
+                                    client.send(ClientMessage::Text("a".into())).await.unwrap();
+                                    continue;
+                                }
+                                break response;
+                            }
+                        }
+                    };
                     assert!(!matches!(response, Some(Ok(ClientMessage::Binary(_)))));
                     assert!(start.elapsed() < Duration::from_secs(1));
                     assert!(capture.video.dropped() > 0);
@@ -454,6 +541,118 @@ mod tests {
                     assert!(tokio_tungstenite::connect_async(foreign).await.is_err());
                 });
         session.stop().unwrap();
+    }
+
+    #[test]
+    fn slow_audio_acknowledgements_preserve_pcm_in_short_batches() {
+        let capture = Arc::new(Capture::default());
+        let mut session =
+            Session::start(config(TransportMode::WebSocket, 0), capture.clone()).unwrap();
+        let url = session.status().unwrap().addresses[0].clone();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let mut request = (url.replacen("http://", "ws://", 1) + "ws")
+                .into_client_request()
+                .unwrap();
+            request
+                .headers_mut()
+                .insert("Origin", url.trim_end_matches('/').parse().unwrap());
+            let (mut client, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+            client
+                .send(ClientMessage::Ping(vec![1].into()))
+                .await
+                .unwrap();
+            let pong = tokio::time::timeout(Duration::from_secs(2), client.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            assert!(matches!(pong, ClientMessage::Pong(_)));
+            let producer = tokio::spawn(async move {
+                for i in 0..24 {
+                    capture.audio.push(Pcm {
+                        samples: vec![i as i16; 1470],
+                        rate: 44100,
+                        timestamp: super::super::timestamp(),
+                        sample_index: i * 735,
+                    });
+                    tokio::time::sleep(Duration::from_millis(16)).await;
+                }
+            });
+            let mut received = 0;
+            loop {
+                let response =
+                    tokio::time::timeout(Duration::from_millis(200), client.next()).await;
+                let packet = match response {
+                    Ok(Some(Ok(ClientMessage::Binary(packet)))) => packet,
+                    Err(_) => {
+                        assert!(
+                            producer.is_finished(),
+                            "Audio stopped while producer was active"
+                        );
+                        break;
+                    }
+                    response => panic!("Unexpected audio WebSocket response: {response:?}"),
+                };
+                assert_eq!(packet[0], 2);
+                received += (packet.len() - 13) / 2;
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                client.send(ClientMessage::Text("a".into())).await.unwrap();
+            }
+            producer.await.unwrap();
+            client.close(None).await.unwrap();
+            assert_eq!(received, 24 * 1470, "Delayed ACK lost PCM samples");
+        });
+        session.stop().unwrap();
+    }
+
+    #[test]
+    fn audio_batches_keep_only_fresh_bounded_contiguous_samples() {
+        let now = super::super::timestamp();
+        let chunk = |index, rate, value, timestamp| {
+            Arc::new(Pcm {
+                samples: vec![value; 160],
+                rate,
+                timestamp,
+                sample_index: index,
+            })
+        };
+        let packet = audio_packet((0..16).map(|i| chunk(i * 80, 8000, i as i16, now)))
+            .unwrap()
+            .unwrap();
+        assert_eq!((packet.len() - 13) / 4, 800); // Exactly 100 ms at 8 kHz.
+        assert_eq!(i16::from_le_bytes(packet[13..15].try_into().unwrap()), 6);
+        assert_eq!(
+            i16::from_le_bytes(packet[packet.len() - 2..].try_into().unwrap()),
+            15
+        );
+
+        let prefix = [
+            chunk(0, 8000, 0, now),
+            chunk(80, 8000, 1, now),
+            chunk(400, 8000, 2, now),
+            chunk(480, 16000, 3, now),
+            chunk(560, 16000, 4, now),
+        ];
+        let packet = audio_packet(prefix.clone()).unwrap().unwrap();
+        assert_eq!(u32::from_le_bytes(packet[9..13].try_into().unwrap()), 16000);
+        assert_eq!((packet.len() - 13) / 2, 320);
+        assert_eq!(i16::from_le_bytes(packet[13..15].try_into().unwrap()), 3);
+        let packet = audio_packet(prefix.into_iter().chain([
+            chunk(640, 16000, 5, now.saturating_sub(1000)),
+            chunk(720, 16000, 6, now),
+        ]))
+        .unwrap()
+        .unwrap();
+        assert_eq!((packet.len() - 13) / 2, 160);
+        assert_eq!(i16::from_le_bytes(packet[13..15].try_into().unwrap()), 6);
+        assert!(audio_packet([chunk(0, 8000, 0, now.saturating_sub(1000))])
+            .unwrap()
+            .is_none());
+        assert!(audio_packet([chunk(0, 0, 0, now)]).is_err());
     }
 
     #[test]

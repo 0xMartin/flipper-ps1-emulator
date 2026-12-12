@@ -132,10 +132,18 @@ server; reconnecting is supported. NetworkManager cleanup failures are reported.
 
 - **WebSocket** works on most modern TV browsers. It sends full-color JPEG
   frames (quality 90) to canvas and stereo PCM to Web Audio. Raw video has one replaceable
-  slot; audio has four bounded slots. Viewers acknowledge video/audio
-  separately, with at most one unacknowledged message of each kind.
-  Slow sends expire at 100 ms; missing acknowledgements disconnect at 250 ms.
-  The viewer discards stale frames and limits scheduled sound to roughly 80 ms.
+  slot; audio has four bounded capture slots and a shared 16-chunk history.
+  Each viewer independently joins fresh, consecutive audio chunks accumulated
+  while waiting for its previous acknowledgement, into batches up to 100 ms.
+  Old data and sample-clock gaps are not joined into a misleading continuous batch.
+  Viewers acknowledge video/audio separately, with at most one unacknowledged
+  message of each kind. Slow sends expire at 100 ms; missing acknowledgements
+  disconnect at 750 ms. This grace does not increase the media queue limits.
+  The viewer accepts audio up to 250 ms old, starts/refills with an 80 ms
+  reserve, and caps scheduled sound at 200 ms. Audio can therefore lag video
+  slightly; the reserve absorbs short network/browser stalls, not sustained
+  delivery below the sample rate. The auto-hiding status panel reports audio
+  gaps (underflows), resets (buffer overruns), and stale-packet drops.
   This bounds application queues, not TCP/Wi-Fi retransmission time.
 - **WebRTC** is included in standard builds through the default `cast-webrtc`
   Cargo feature and requires a TV with WebRTC H.264/Opus support.
@@ -169,6 +177,9 @@ not measured Flipper One guarantees. Enable the TV's game mode and prefer
 Ethernet or uncongested 5 GHz Wi-Fi. The WebSocket indicator estimates capture
 age after clock calibration; the WebRTC indicator shows decoder FPS and
 average jitter-buffer delay, **not** true end-to-end latency.
+
+Headless audio scheduling regression tests require Node.js 18 or newer and no
+npm dependencies: `node --test src/web_cast/viewer.test.cjs`.
 
 ### LAN and Host AP
 

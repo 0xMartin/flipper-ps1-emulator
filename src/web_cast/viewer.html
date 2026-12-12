@@ -32,6 +32,8 @@ document.addEventListener('touchstart',event=>{
 let socket,peer,audioContext,audioEnabled=false,offset=0,nextAudio=0,frames=0,lastFps=performance.now(),fps=0;
 let stopped=false,retry,sourceNodes=new Set();
 let rtcMode=false;
+const AUDIO_RESERVE=0.08,AUDIO_LIMIT=0.2,AUDIO_MAX_AGE=250;
+let audioUnderruns=0,audioOverruns=0,audioStale=0;
 function setStatus(text){statusEl.textContent=text;statusEl.title=text}
 function fail(error){setStatus(String(error.message||error));console.error(error)}
 function acknowledge(type){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(type)}
@@ -39,7 +41,8 @@ function countFrame(age){
   frames++;const now=performance.now();
   if(now-lastFps>=2000){
     fps=Math.round(frames*1000/(now-lastFps));frames=0;lastFps=now;
-    setStatus(`${fps} FPS · ${Math.max(0,Math.round(age))} ms capture age (estimate)`);
+    const sound=audioEnabled?` · audio gaps ${audioUnderruns}, resets ${audioOverruns}, stale ${audioStale}`:'';
+    setStatus(`${fps} FPS · ${Math.max(0,Math.round(age))} ms capture age (estimate)${sound}`);
   }
 }
 function clearAudio(){for(const source of sourceNodes)source.stop();sourceNodes.clear();nextAudio=0}
@@ -72,18 +75,26 @@ async function receive(event){
     }catch(error){fail(error)}finally{if(image)image.close();acknowledge('v')}
   }else if(kind===2){
     try{
-      if(!audioEnabled||!audioContext||audioContext.state!=='running'||age>100)return;
+      if(!audioEnabled||!audioContext||audioContext.state!=='running')return;
+      if(age>AUDIO_MAX_AGE){audioStale++;return}
       const rate=view.getUint32(9,true),length=(bytes.byteLength-13)/4;
-      const now=audioContext.currentTime;
-      if(nextAudio-now>0.08){clearAudio()}
+      if(!rate||!length||!Number.isInteger(length))throw Error('Invalid stereo PCM packet');
+      const duration=length/rate;
+      if(duration>AUDIO_LIMIT-AUDIO_RESERVE)throw Error('Audio packet exceeds playback reserve');
       const buffer=audioContext.createBuffer(2,length,rate);
       for(let channel=0;channel<2;channel++){
         const data=buffer.getChannelData(channel);
         for(let i=0;i<length;i++)data[i]=view.getInt16(13+(i*2+channel)*2,true)/32768;
       }
       const source=audioContext.createBufferSource();source.buffer=buffer;source.connect(audioContext.destination);
-      sourceNodes.add(source);source.onended=()=>sourceNodes.delete(source);
-      const start=Math.max(now+0.01,nextAudio);source.start(start);nextAudio=start+length/rate;
+      const now=audioContext.currentTime;
+      if(nextAudio&&nextAudio<now){audioUnderruns++;nextAudio=0}
+      let start=nextAudio||now+AUDIO_RESERVE;
+      if(start+duration-now>AUDIO_LIMIT){
+        audioOverruns++;clearAudio();start=now+AUDIO_RESERVE;
+      }
+      source.onended=()=>sourceNodes.delete(source);
+      source.start(start);sourceNodes.add(source);nextAudio=start+duration;
     }catch(error){fail(error)}finally{acknowledge('a')}
   }
 }
