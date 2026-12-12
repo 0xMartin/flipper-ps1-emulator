@@ -49,7 +49,7 @@ impl Rtc {
                 typ: "nack".into(),
                 parameter: "pli".into(),
             }],
-            send_encodings: Vec::new(),
+            ..Default::default()
         };
         let audio_codec = RTCRtpCodecCapability {
             mime_type: MIME_TYPE_OPUS.into(),
@@ -501,7 +501,7 @@ mod tests {
             receiver.add_transceiver_from_kind(kind, Some(
                 webrtc::rtp_transceiver::RTCRtpTransceiverInit {
                     direction: webrtc::rtp_transceiver::rtp_transceiver_direction::RTCRtpTransceiverDirection::Recvonly,
-                    ..Default::default()
+                    send_encodings: Vec::new(),
                 },
             )).await.unwrap();
         }
