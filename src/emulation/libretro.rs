@@ -231,7 +231,10 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
                         let first = choices.split(|b| *b == b'|').next().unwrap_or_default();
                         let selected = match state.overrides.get(&key) {
                             Some(value) => {
-                                if !choices.split(|b| *b == b'|').any(|choice| choice == value.as_bytes()) {
+                                if !choices
+                                    .split(|b| *b == b'|')
+                                    .any(|choice| choice == value.as_bytes())
+                                {
                                     state.error = Some(format!(
                                         "Core option {} does not support value {}",
                                         String::from_utf8_lossy(&key),
@@ -778,11 +781,18 @@ mod tests {
         let rom = fixture.0.join("mock.rom");
         fs::write(&rom, b"rom").unwrap();
 
-        assert!(Core::load(&fixture.0.join("missing.so"), &rom, &fixture.0, &fixture.0).is_err());
-        assert!(Core::load(&core, &fixture.0, &fixture.0, &fixture.0).is_err());
+        assert!(Core::load(
+            &fixture.0.join("missing.so"),
+            &rom,
+            &fixture.0,
+            &fixture.0,
+            &[]
+        )
+        .is_err());
+        assert!(Core::load(&core, &fixture.0, &fixture.0, &fixture.0, &[]).is_err());
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
-            assert!(Core::load(&core, &rom, &fixture.0, &fixture.0).is_err());
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
+            assert!(Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).is_err());
             assert_eq!(host.fps, 60.0);
             assert_eq!(host.sample_rate, 44100.0);
             let result = host.run_frame(1).unwrap();
@@ -797,17 +807,17 @@ mod tests {
             assert!(host.run_frame(0).is_err());
         }
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             assert!(host.run_frame(0).unwrap().shutdown);
         }
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             unsafe { video(usize::MAX as *const c_void, 1, 1, 4) };
             assert!(host.run_frame(0).unwrap_err().contains("video"));
         }
         let paths = SavePaths::new(&rom, &fixture.0, &fixture.0, true).unwrap();
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             host.restore(&paths, true).unwrap();
             host.run_frame(0).unwrap();
             host.persist(&paths).unwrap();
@@ -815,7 +825,7 @@ mod tests {
         assert_eq!(fs::read(&paths.state).unwrap(), 1_u32.to_ne_bytes());
         assert_eq!(fs::read(&paths.sram).unwrap(), [1, 0, 0, 0]);
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             host.restore(&paths, true).unwrap();
             let output = host.run_frame(0).unwrap();
             assert_eq!(&output.audio[output.audio.len() - 2..], &[2, 2]);
@@ -825,13 +835,13 @@ mod tests {
         assert_eq!(fs::read(&paths.sram).unwrap(), [2, 0, 0, 0]);
         fs::write(&paths.state, [42]).unwrap();
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             assert!(host.restore(&paths, true).is_err());
         }
         assert_eq!(fs::read(&paths.state).unwrap(), [42]);
         assert_eq!(fs::read(&paths.sram).unwrap(), [2, 0, 0, 0]);
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             host.restore(&paths, false).unwrap();
             let output = host.run_frame(0).unwrap();
             assert_eq!(&output.audio[output.audio.len() - 2..], &[1, 3]);
@@ -847,5 +857,32 @@ mod tests {
                 .to_string_lossy()
                 .contains("cannot-replace.state.tmp.")
         }));
+        let enhanced_option = "pcsx_rearmed_neon_enhancement_enable";
+        {
+            let mut host = Core::load(
+                &core,
+                &rom,
+                &fixture.0,
+                &fixture.0,
+                &[(enhanced_option.into(), "enabled".into())],
+            )
+            .unwrap();
+            let frame = host.run_frame(0).unwrap().video.unwrap();
+            assert_eq!((frame.width, frame.height, frame.pitch), (2, 2, 8));
+            assert_eq!(frame.pixels.len(), 16);
+        }
+        for (key, value, error) in [
+            (enhanced_option, "4x", "does not support value"),
+            ("unsupported_option", "enabled", "does not support option"),
+        ] {
+            let result = Core::load(
+                &core,
+                &rom,
+                &fixture.0,
+                &fixture.0,
+                &[(key.into(), value.into())],
+            );
+            assert!(result.err().unwrap().contains(error));
+        }
     }
 }

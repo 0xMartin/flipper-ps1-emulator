@@ -87,11 +87,11 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         close_after_save: false,
         cast_mode: TransportMode::default(),
         network_mode: NetworkMode::default(),
+        cast_resolution: crate::web_cast::config::ResolutionPreset::default(),
         launch_remote: false,
         cast: None,
         cast_cleanup: None,
         controller_buttons: None,
-        cast_ptt: false,
     };
 
     state.page = Page::Library;
@@ -112,7 +112,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     for key in [Key::Back, Key::Escape] {
         for (page, count, return_selection) in [
             (Page::Detail, 7, None),
-            (Page::RemoteScreen, 4, Some(2)),
+            (Page::RemoteScreen, 5, Some(2)),
             (Page::Input, 17, Some(3)),
             (Page::Saves, 4, Some(5)),
             (Page::Display, 4, Some(6)),
@@ -188,6 +188,21 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert_eq!(rows[1].label.as_str(), "Start New Session");
     assert_eq!(rows[2].status.as_str(), "WebSocket");
     assert_eq!(rows[3].status.as_str(), "LAN");
+    assert_eq!(rows[4].status.as_str(), "Native");
+    state.menu_selected = 4;
+    handle_menu_key(&window, &mut state, Key::Right);
+    assert_eq!(
+        state.cast_resolution,
+        crate::web_cast::config::ResolutionPreset::Enhanced
+    );
+    assert_eq!(menu_rows(&state).unwrap()[4].status.as_str(), "2x Enhanced");
+    handle_menu_key(&window, &mut state, Key::Left);
+    assert_eq!(
+        state.cast_resolution,
+        crate::web_cast::config::ResolutionPreset::Native
+    );
+    handle_menu_key(&window, &mut state, Key::Down);
+    assert_eq!(state.menu_selected, 0);
     state.menu_selected = 2;
     handle_menu_key(&window, &mut state, Key::Right);
     assert_eq!(state.cast_mode, TransportMode::WebRtc);
@@ -207,22 +222,36 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     window.set_showing_game(true);
     window.set_showing_remote_screen(true);
     window.set_cast_address("192.168.100.100:18900".into());
-    window.set_cast_telemetry("CPU 100%  Bat 100%  12.5 W".into());
+    window.set_cast_telemetry("CPU 100% Bat 100% 12.5W".into());
     window.set_controller(crate::ui::controller::render(1).unwrap());
     render_window(&platform_window);
     let capture = std::sync::Arc::new(crate::web_cast::Capture::default());
-    let mut cast_config =
-        crate::web_cast::config::Config::from_env(TransportMode::WebSocket, NetworkMode::Lan)
-            .unwrap();
+    let mut cast_config = crate::web_cast::config::Config::from_env(
+        TransportMode::WebSocket,
+        NetworkMode::Lan,
+        crate::web_cast::config::ResolutionPreset::Native,
+    )
+    .unwrap();
     cast_config.bind = std::net::Ipv4Addr::LOCALHOST;
     cast_config.advertised = Some(std::net::Ipv4Addr::LOCALHOST);
     cast_config.port = 0;
     state.cast = Some(Session::start(cast_config, capture.clone()).unwrap());
-    super::session::disconnect_cast(&window, &mut state);
+    let (game, stopped) = Game::input_test();
+    state.game = Some(game);
+    let shared = Rc::new(RefCell::new(state));
+    handle_key(&window, &shared, Key::Ptt, true);
+    handle_key(&window, &shared, Key::Back, false);
+    assert!(shared.borrow().cast.is_some());
+    handle_key(&window, &shared, Key::Back, true);
+    let mut state = Rc::try_unwrap(shared).ok().unwrap().into_inner();
+    assert!(state.phase == Phase::Saving);
+    assert!(stopped.load(std::sync::atomic::Ordering::Acquire));
     assert!(!window.get_showing_remote_screen());
     assert!(window.get_showing_game());
     assert!(!capture.active.load(std::sync::atomic::Ordering::Acquire));
     state.cast_cleanup.take().unwrap().join().unwrap().unwrap();
+    state.game = None;
+    state.phase = Phase::Running;
     refresh_menu(&window, &mut state);
 
     let game_path = state.games[0].path.clone();

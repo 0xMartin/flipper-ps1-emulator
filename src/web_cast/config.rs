@@ -78,18 +78,15 @@ pub struct Config {
 }
 
 impl Config {
-    /// Reads explicit environment overrides for the selected `transport` and `network`.
-    pub fn from_env(transport: TransportMode, network: NetworkMode) -> Result<Self, String> {
-        Self::from_env_with_resolution(transport, network, ResolutionPreset::Native)
-    }
-
-    /// Reads overrides, using `resolution` to choose the default encoding limit.
-    pub fn from_env_with_resolution(
+    /// Reads overrides for `transport` and `network`, using `resolution` for the width limit.
+    pub fn from_env(
         transport: TransportMode,
         network: NetworkMode,
         resolution: ResolutionPreset,
     ) -> Result<Self, String> {
-        Self::read(transport, network, resolution, |name| std::env::var(name).ok())
+        Self::read(transport, network, resolution, |name| {
+            std::env::var(name).ok()
+        })
     }
 
     fn read(
@@ -149,13 +146,19 @@ mod tests {
 
     #[test]
     fn modes_defaults_and_overrides_are_explicit() {
-        let defaults =
-            Config::read(TransportMode::default(), NetworkMode::default(), |_| None).unwrap();
+        let defaults = Config::read(
+            TransportMode::default(),
+            NetworkMode::default(),
+            ResolutionPreset::Native,
+            |_| None,
+        )
+        .unwrap();
         assert_eq!(defaults.transport, TransportMode::WebSocket);
         assert_eq!(defaults.network, NetworkMode::Lan);
         let overrides = Config::read(
             TransportMode::WebRtc,
             NetworkMode::HostAp,
+            ResolutionPreset::Enhanced,
             |name| match name {
                 "PS1_CAST_PORT" => Some("19000".into()),
                 "PS1_CAST_WIDTH" => Some("321".into()),
@@ -178,12 +181,21 @@ mod tests {
             ("PS1_CAST_BIND", "bad"),
             ("PS1_CAST_ADVERTISE_IP", "0.0.0.0"),
         ] {
-            assert!(
-                Config::read(TransportMode::default(), NetworkMode::default(), |key| (key
-                    == name)
-                    .then(|| value.into()))
-                .is_err()
-            );
+            assert!(Config::read(
+                TransportMode::default(),
+                NetworkMode::default(),
+                ResolutionPreset::Enhanced,
+                |key| (key == name).then(|| value.into())
+            )
+            .is_err());
         }
+        let enhanced = Config::read(
+            TransportMode::WebSocket,
+            NetworkMode::Lan,
+            ResolutionPreset::Enhanced,
+            |_| None,
+        )
+        .unwrap();
+        assert_eq!((defaults.width, enhanced.width), (640, 1280));
     }
 }

@@ -470,7 +470,12 @@ mod tests {
     }
 
     fn browser_preview(mode: TransportMode) {
-        let mut config = Config::from_env(mode, NetworkMode::Lan).unwrap();
+        let mut config = Config::from_env(
+            mode,
+            NetworkMode::Lan,
+            super::super::config::ResolutionPreset::Native,
+        )
+        .unwrap();
         config.width = 320;
         let capture = Arc::new(Capture::default());
         let mut session = Session::start(config, capture.clone()).unwrap();

@@ -62,6 +62,7 @@ static mut POLL: Option<InputPoll> = None;
 static mut INPUT: Option<InputState> = None;
 static mut RUN_COUNT: u32 = 0;
 static mut SRAM: [u8; 4] = [0; 4];
+static mut ENHANCED: bool = false;
 
 #[no_mangle]
 /// Reports the libretro API major version implemented by this mock.
@@ -121,11 +122,22 @@ pub unsafe extern "C" fn retro_init() {
             value: c"Test; enabled|disabled".as_ptr(),
         },
         Variable {
+            key: c"pcsx_rearmed_neon_enhancement_enable".as_ptr(),
+            value: c"Resolution; disabled|enabled".as_ptr(),
+        },
+        Variable {
             key: ptr::null(),
             value: ptr::null(),
         },
     ];
     ENV.unwrap()(16, vars.as_ptr().cast_mut().cast());
+    let mut resolution = Variable {
+        key: c"pcsx_rearmed_neon_enhancement_enable".as_ptr(),
+        value: ptr::null(),
+    };
+    ENHANCED = ENV.unwrap()(15, (&mut resolution as *mut Variable).cast())
+        && !resolution.value.is_null()
+        && CStr::from_ptr(resolution.value).to_bytes() == b"enabled";
     AUDIO.unwrap()(10, 20);
 }
 #[no_mangle]
@@ -215,7 +227,9 @@ pub unsafe extern "C" fn retro_run() {
     } else {
         0xffffff
     };
-    VIDEO.unwrap()((&pixel as *const u32).cast(), 1, 1, 4);
+    let pixels = [pixel; 4];
+    let width = if ENHANCED { 2 } else { 1 };
+    VIDEO.unwrap()(pixels.as_ptr().cast(), width, width, width as usize * 4);
     let samples = [RUN_COUNT as i16, SRAM[0] as i16 + input + foreign];
     BATCH.unwrap()(samples.as_ptr(), 1);
     if std::env::var_os("MOCK_KEEP_RUNNING").is_none() {

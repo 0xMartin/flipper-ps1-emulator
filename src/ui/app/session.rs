@@ -48,17 +48,14 @@ pub(super) fn launch_selected(
             );
             return;
         }
-        let config = match Config::from_env_with_resolution(
-            state.cast_mode,
-            state.network_mode,
-            state.cast_resolution,
-        ) {
-            Ok(config) => config,
-            Err(error) => {
-                set_notice(window, state, error);
-                return;
-            }
-        };
+        let config =
+            match Config::from_env(state.cast_mode, state.network_mode, state.cast_resolution) {
+                Ok(config) => config,
+                Err(error) => {
+                    set_notice(window, state, error);
+                    return;
+                }
+            };
         let capture = Arc::new(Capture::default());
         match Session::start(config, capture.clone()) {
             Ok(session) => state.cast = Some(session),
@@ -290,7 +287,6 @@ pub(super) fn return_to_menu(window: &GameWindow, state: &mut State, notice: &st
 pub(super) fn disconnect_cast(window: &GameWindow, state: &mut State) {
     window.set_showing_remote_screen(false);
     state.controller_buttons = None;
-    state.cast_ptt = false;
     if let Some(mut cast) = state.cast.take() {
         cast.capture.stop();
         match std::thread::Builder::new()

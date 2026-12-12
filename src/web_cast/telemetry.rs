@@ -89,14 +89,14 @@ mod tests {
     use super::*;
     #[test]
     fn fallback_and_measured_values_are_distinguishable() {
-        assert_eq!(format_values(None, None, None), "CPU N/A  Bat N/A  N/A W");
+        assert_eq!(format_values(None, None, None), "CPU N/A Bat N/A N/A W");
         assert_eq!(
             format_values(Some(23.4), Some(77.0), Some(2.46)),
-            "CPU 23%  Bat 77%  2.5 W"
+            "CPU 23% Bat 77% 2.5W"
         );
         assert_eq!(
             format_values(Some(f64::NAN), None, None),
-            "CPU N/A  Bat N/A  N/A W"
+            "CPU N/A Bat N/A N/A W"
         );
     }
 }

@@ -75,6 +75,23 @@ pub struct Game {
 }
 
 impl Game {
+    /// Creates an idle handle for UI input tests without loading a core or SDL.
+    #[cfg(test)]
+    pub(crate) fn input_test() -> (Self, Arc<AtomicBool>) {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (commands, _) = mpsc::channel();
+        (
+            Self {
+                buttons: Arc::new(Mutex::new(Buttons::with_layout(InputLayout::default()))),
+                updates: Arc::new(Mutex::new(Update::default())),
+                stop: stop.clone(),
+                commands,
+                worker: None,
+            },
+            stop,
+        )
+    }
+
     /// Starts the emulation thread and returns its shared UI handle.
     ///
     /// Loading failures are reported by the worker as status updates or during
