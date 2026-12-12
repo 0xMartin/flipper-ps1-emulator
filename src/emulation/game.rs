@@ -180,6 +180,7 @@ fn run(
     let pipeline = Pipeline::new(paths.display)?;
     let mut frame_time = Duration::from_secs_f64(1.0 / core.fps);
     let mut next = Instant::now();
+    let mut sample_index = 0_u64;
     while !stop.load(Ordering::Acquire) {
         let input = buttons
             .lock()
@@ -190,6 +191,7 @@ fn run(
         if let Some(timing) = result.timing {
             if timing.sample_rate.round() != core.sample_rate.round() {
                 audio.configure(timing.sample_rate)?;
+                sample_index = 0;
             }
             core.sample_rate = timing.sample_rate;
             core.fps = timing.fps;
@@ -209,9 +211,12 @@ fn run(
                     samples: result.audio[start..].to_vec(),
                     rate: core.sample_rate.round() as u32,
                     timestamp: captured_at,
+                    sample_index: sample_index + (start / 2) as u64,
                 });
             }
         }
+        sample_index = sample_index.checked_add((result.audio.len() / 2) as u64)
+            .ok_or("Core audio clock overflow")?;
         if let Some(frame) = result.video {
             let pixels = pipeline.process(&frame)?;
             let mut update = updates

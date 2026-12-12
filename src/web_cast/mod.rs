@@ -28,6 +28,8 @@ pub struct Pcm {
     pub samples: Vec<i16>,
     pub rate: u32,
     pub timestamp: u64,
+    /// Stereo-frame position in the core's audio clock, including dropped batches.
+    pub sample_index: u64,
 }
 
 /// Shared non-blocking capture endpoints attached to an active game.

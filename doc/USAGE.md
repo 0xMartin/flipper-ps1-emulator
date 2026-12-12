@@ -116,6 +116,8 @@ server; reconnecting is supported. NetworkManager cleanup failures are reported.
   Opus packets, and UDP/RTP with host-only IPv4 ICE. One fixed UDP port is
   shared by up to four viewers. It avoids TCP head-of-line blocking but still
   has browser decoder/jitter buffers and software-encoding costs.
+  Supported browsers receive minimum-delay playout hints; PCM drops advance the
+  RTP audio clock instead of compressing its timeline or replaying stale sound.
   Unsupported builds report an error rather than silently switching transport.
 
 Expect roughly tens to low hundreds of milliseconds on a healthy LAN, depending

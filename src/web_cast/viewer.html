@@ -100,7 +100,12 @@ async function connect(){
       canvas.style.display='none';video.style.display='block';
       peer=new RTCPeerConnection({iceServers:[]});
       peer.addTransceiver('video',{direction:'recvonly'});peer.addTransceiver('audio',{direction:'recvonly'});
-      peer.ontrack=event=>{if(!video.srcObject)video.srcObject=new MediaStream();video.srcObject.addTrack(event.track);video.play().catch(fail)};
+      peer.ontrack=event=>{
+        if('jitterBufferTarget' in event.receiver)event.receiver.jitterBufferTarget=0;
+        if('playoutDelayHint' in event.receiver)event.receiver.playoutDelayHint=0;
+        if(!video.srcObject)video.srcObject=new MediaStream();
+        video.srcObject.addTrack(event.track);video.play().catch(fail);
+      };
       peer.onconnectionstatechange=()=>{
         statusEl.textContent=`WebRTC: ${peer.connectionState}`;
         if(['failed','disconnected','closed'].includes(peer.connectionState)){

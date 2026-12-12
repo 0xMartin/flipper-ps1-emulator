@@ -284,6 +284,7 @@ impl Encoder {
         track: &TrackLocalStaticSample,
         bytes: Vec<u8>,
         duration: Duration,
+        dropped: u16,
     ) -> Result<bool, String> {
         self.runtime.block_on(async {
             match tokio::time::timeout(
@@ -291,6 +292,7 @@ impl Encoder {
                 track.write_sample(&webrtc::media::Sample {
                     data: bytes.into(),
                     duration,
+                    prev_dropped_packets: dropped,
                     ..Default::default()
                 }),
             )
@@ -331,19 +333,19 @@ impl CastTransport for Encoder {
                 Duration::from_millis(video.timestamp.saturating_sub(previous).clamp(1, 100))
             })
             .unwrap_or_else(|| Duration::from_secs_f64(1.0 / self.fps as f64));
-        if !bytes.is_empty() && !self.write(&self.rtc.video, bytes, duration)? {
+        if !bytes.is_empty() && !self.write(&self.rtc.video, bytes, duration, 0)? {
             self.rtc.keyframe.store(true, Ordering::Release);
         }
         Ok(())
     }
 
     fn audio(&mut self, audio: Pcm) -> Result<(), String> {
-        for samples in self.resampler.push(audio)? {
+        for (samples, dropped) in self.resampler.push(audio)? {
             let encoded = self
                 .audio
                 .encode_vec(&samples, 4000)
                 .map_err(|error| format!("Opus encode: {error}"))?;
-            self.write(&self.rtc.audio, encoded, Duration::from_millis(20))?;
+            self.write(&self.rtc.audio, encoded, Duration::from_millis(20), dropped)?;
         }
         Ok(())
     }
@@ -356,10 +358,12 @@ struct Resampler {
     position: f64,
     rate: u32,
     pending: Vec<i16>,
+    next_index: Option<u64>,
+    skipped: u64,
 }
 
 impl Resampler {
-    fn push(&mut self, audio: Pcm) -> Result<Vec<Vec<i16>>, String> {
+    fn push(&mut self, audio: Pcm) -> Result<Vec<(Vec<i16>, u16)>, String> {
         if !(1000..=384000).contains(&audio.rate) || !audio.samples.len().is_multiple_of(2) {
             return Err("Invalid WebRTC PCM audio".into());
         }
@@ -368,7 +372,20 @@ impl Resampler {
             self.pending.clear();
             self.position = 0.0;
             self.rate = audio.rate;
+            self.next_index = None;
         }
+        if let Some(expected) = self.next_index {
+            let missing = audio.sample_index.checked_sub(expected).ok_or("WebRTC PCM clock moved backwards")?;
+            if missing > 0 {
+                self.skipped = self.skipped.saturating_add(missing.saturating_mul(48000) / self.rate as u64)
+                    .saturating_add((self.pending.len() / 2) as u64);
+                self.source.clear();
+                self.pending.clear();
+                self.position = 0.0;
+            }
+        }
+        self.next_index = Some(audio.sample_index.checked_add((audio.samples.len() / 2) as u64)
+            .ok_or("WebRTC PCM clock overflow")?);
         self.source.extend(
             audio
                 .samples
@@ -386,7 +403,9 @@ impl Resampler {
             }
             self.position += self.rate as f64 / 48000.0;
             if self.pending.len() == 1920 {
-                packets.push(std::mem::take(&mut self.pending));
+                let dropped = (self.skipped / 960).min(u16::MAX as u64) as u16;
+                self.skipped -= dropped as u64 * 960;
+                packets.push((std::mem::take(&mut self.pending), dropped));
             }
         }
         let consumed = (self.position.floor() as usize).min(self.source.len().saturating_sub(1));
@@ -403,16 +422,18 @@ mod tests {
     fn resamples_continuously_and_limits_packet_size() {
         let mut resampler = Resampler::default();
         let mut count = 0;
-        for _ in 0..60 {
-            for packet in resampler
+        for index in 0..60 {
+            for (packet, dropped) in resampler
                 .push(Pcm {
                     samples: vec![1234; 1470],
                     rate: 44100,
                     timestamp: 0,
+                    sample_index: index * 735,
                 })
                 .unwrap()
             {
                 assert_eq!(packet.len(), 1920);
+                assert_eq!(dropped, 0);
                 assert!(packet.iter().all(|&sample| sample == 1234));
                 count += packet.len() / 2;
             }
@@ -420,5 +441,15 @@ mod tests {
             assert!(resampler.pending.len() < 1920);
         }
         assert!((47040..=48000).contains(&count));
+    }
+
+    #[test]
+    fn dropped_audio_advances_rtp_clock_without_replaying_old_pcm() {
+        let mut resampler = Resampler::default();
+        resampler.push(Pcm { samples: vec![111; 960], rate: 48000, timestamp: 0, sample_index: 0 }).unwrap();
+        let packets = resampler.push(Pcm { samples: vec![222; 3840], rate: 48000, timestamp: 0, sample_index: 2880 }).unwrap();
+        assert_eq!(packets[0].1, 3);
+        assert!(packets[0].0.iter().all(|&sample| sample == 222));
+        assert!(resampler.skipped < 960);
     }
 }

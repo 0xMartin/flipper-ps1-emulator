@@ -407,6 +407,7 @@ mod tests {
             samples: vec![0; 1470],
             rate: 44100,
             timestamp: super::super::timestamp(),
+            sample_index: 0,
         });
         frame(&capture, 0xff0000);
         let start = Instant::now();
@@ -474,6 +475,8 @@ mod tests {
         let capture = Arc::new(Capture::default());
         let mut session = Session::start(config, capture.clone()).unwrap();
         let start = Instant::now();
+        let mut next = start;
+        let mut sample_index = 0;
         while start.elapsed() < Duration::from_secs(120) {
             frame(
                 &capture,
@@ -493,8 +496,13 @@ mod tests {
                     .collect(),
                 rate: 44100,
                 timestamp: super::super::timestamp(),
+                sample_index,
             });
-            std::thread::sleep(Duration::from_millis(16));
+            sample_index += 735;
+            next += Duration::from_secs_f64(1.0 / 60.0);
+            if let Some(delay) = next.checked_duration_since(Instant::now()) {
+                std::thread::sleep(delay);
+            }
         }
         assert!(session.status().unwrap().error.is_none());
         session.stop().unwrap();
