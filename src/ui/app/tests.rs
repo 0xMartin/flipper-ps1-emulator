@@ -85,6 +85,12 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         game: None,
         phase: Phase::Running,
         close_after_save: false,
+        cast_mode: TransportMode::default(),
+        network_mode: NetworkMode::default(),
+        launch_remote: false,
+        cast: None,
+        controller_buttons: None,
+        cast_ptt: false,
     };
 
     state.page = Page::Library;
@@ -104,7 +110,8 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.games[0].path = state.paths.roms.join("game.cue");
     for key in [Key::Back, Key::Escape] {
         for (page, count, return_selection) in [
-            (Page::Detail, 6, None),
+            (Page::Detail, 7, None),
+            (Page::RemoteScreen, 4, Some(6)),
             (Page::Input, 17, Some(2)),
             (Page::Saves, 4, Some(4)),
             (Page::Display, 4, Some(5)),
@@ -171,6 +178,40 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert_eq!(rows[3].label.as_str(), "Test layout");
     assert_eq!(rows[4].label.as_str(), "Manage saves");
     assert_eq!(rows[5].label.as_str(), "Display settings");
+    assert_eq!(rows[6].label.as_str(), "Play on Remote Screen");
+    state.menu_selected = 6;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::RemoteScreen);
+    let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows[0].label.as_str(), "Continue");
+    assert_eq!(rows[1].label.as_str(), "Start New Session");
+    assert_eq!(rows[2].status.as_str(), "WebSocket");
+    assert_eq!(rows[3].status.as_str(), "LAN");
+    state.menu_selected = 2;
+    handle_menu_key(&window, &mut state, Key::Right);
+    assert_eq!(state.cast_mode, TransportMode::WebRtc);
+    state.menu_selected = 3;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert_eq!(state.network_mode, NetworkMode::HostAp);
+    state.menu_selected = 0;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::LaunchCheck);
+    assert!(state.launch_remote);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::RemoteScreen);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Detail);
+    assert!(!state.launch_remote);
+    window.set_showing_game(true);
+    window.set_showing_remote_screen(true);
+    window.set_cast_address("192.168.1.8:18900".into());
+    window.set_cast_telemetry("CPU 23%  Bat 77%  2.5 W".into());
+    window.set_controller(crate::ui::controller::render(1).unwrap());
+    render_window(&platform_window);
+    super::session::disconnect_cast(&window, &mut state);
+    assert!(!window.get_showing_remote_screen());
+    assert!(window.get_showing_game());
+    refresh_menu(&window, &mut state);
 
     let game_path = state.games[0].path.clone();
     state.games[0].path = state.paths.roms.join("game.cue");

@@ -5,6 +5,7 @@ use super::display::{Pipeline, Settings};
 use super::input::{Buttons, InputLayout};
 use super::libretro::Core;
 use crate::games::save::SavePaths;
+use crate::web_cast::{self, Capture, Pcm, Video};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -32,6 +33,8 @@ pub struct Paths {
     pub display: Settings,
     /// Whether a saved serialized state should be restored alongside SRAM.
     pub resume: bool,
+    /// Optional raw media capture; inactive sessions do not clone or queue media.
+    pub capture: Option<Arc<Capture>>,
 }
 
 #[derive(Default)]
@@ -183,6 +186,7 @@ fn run(
             .map_err(|_| "preview input state is poisoned")?
             .consume();
         let result = core.run_frame(input)?;
+        let captured_at = web_cast::timestamp();
         if let Some(timing) = result.timing {
             if timing.sample_rate.round() != core.sample_rate.round() {
                 audio.configure(timing.sample_rate)?;
@@ -191,13 +195,38 @@ fn run(
             core.fps = timing.fps;
             frame_time = Duration::from_secs_f64(1.0 / timing.fps);
         }
+        let casting = paths
+            .capture
+            .as_ref()
+            .is_some_and(|capture| capture.active.load(Ordering::Acquire));
+        audio.set_muted(casting);
         audio.submit(&result.audio)?;
+        if casting && !result.audio.is_empty() {
+            if let Some(capture) = &paths.capture {
+                let limit = core.sample_rate.round() as usize / 20 * 2;
+                let start = result.audio.len().saturating_sub(limit) & !1;
+                capture.audio.push(Pcm {
+                    samples: result.audio[start..].to_vec(),
+                    rate: core.sample_rate.round() as u32,
+                    timestamp: captured_at,
+                });
+            }
+        }
         if let Some(frame) = result.video {
             let pixels = pipeline.process(&frame)?;
             let mut update = updates
                 .lock()
                 .map_err(|_| "preview update state is poisoned")?;
             update.frame = Some(pixels);
+            drop(update);
+            if casting {
+                if let Some(capture) = &paths.capture {
+                    capture.video.push(Video {
+                        frame,
+                        timestamp: captured_at,
+                    });
+                }
+            }
         }
         if result.shutdown {
             break;

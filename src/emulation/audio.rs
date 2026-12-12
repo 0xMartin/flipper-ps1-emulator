@@ -8,6 +8,7 @@ pub struct Audio {
     rate: u32,
     subsystem: sdl2::AudioSubsystem,
     _sdl: sdl2::Sdl,
+    muted: bool,
 }
 
 impl Audio {
@@ -24,6 +25,7 @@ impl Audio {
             rate: 0,
             subsystem,
             _sdl: sdl,
+            muted: false,
         };
         audio.configure(sample_rate)?;
         Ok(audio)
@@ -72,6 +74,9 @@ impl Audio {
             .queue
             .as_ref()
             .ok_or("audio output is not configured")?;
+        if self.muted {
+            return Ok(());
+        }
         if queue.size() > self.rate {
             queue.clear();
             eprintln!("Audio queue overrun; discarded buffered audio");
@@ -79,5 +84,15 @@ impl Audio {
         queue
             .queue_audio(samples)
             .map_err(|error| format!("cannot submit audio: {error}"))
+    }
+
+    /// Mutes local output while casting; clears pending sound on either transition.
+    pub fn set_muted(&mut self, muted: bool) {
+        if self.muted != muted {
+            if let Some(queue) = &self.queue {
+                queue.clear();
+            }
+            self.muted = muted;
+        }
     }
 }

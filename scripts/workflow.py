@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -66,6 +67,8 @@ def load_config(path=CONFIG_PATH):
         raise ValueError("build.packaging_files must contain paths")
     if type(emulator["port"]) is not int or not 1 <= emulator["port"] <= 65535:
         raise ValueError("emulator.port must be between 1 and 65535")
+    cargo_features(config)
+    cast_args(config, {})
     for key in ("runtime_dockerfile", "vulkan_icd"):
         if key in emulator and (not isinstance(emulator[key], str) or not emulator[key]):
             raise ValueError(f"emulator.{key} must be a nonempty string")
@@ -92,6 +95,68 @@ def load_config(path=CONFIG_PATH):
         if mount.get("create", False) and (mount["kind"] != "directory" or mount["read_only"]):
             raise ValueError("only writable directories can be created automatically")
     return config
+
+
+def cargo_features(config, environment=None):
+    """Resolve generic Cargo feature overrides without shell interpolation."""
+    environment = os.environ if environment is None else environment
+    features = config["build"].get("cargo_features", [])
+    if not isinstance(features, list) or not all(isinstance(item, str) for item in features):
+        raise ValueError("build.cargo_features must be an array of feature names")
+    override = environment.get("FLIPPER_CARGO_FEATURES")
+    if override is not None:
+        features = [] if not override else override.split(",")
+    if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", feature) for feature in features):
+        raise ValueError("Invalid Cargo feature name")
+    return ",".join(features)
+
+
+def cast_args(config, environment=None):
+    """Return explicitly opted-in cast mappings; never weaken preview security."""
+    environment = os.environ if environment is None else environment
+    cast = config.get("cast", {})
+    if not isinstance(cast, dict) or type(cast.get("enabled", False)) is not bool:
+        raise ValueError("cast.enabled must be a boolean")
+    enabled = cast.get("enabled", False)
+    if "FLIPPER_CAST_ENABLED" in environment:
+        value = environment["FLIPPER_CAST_ENABLED"]
+        if value not in ("0", "1"):
+            raise ValueError("FLIPPER_CAST_ENABLED must be 0 or 1")
+        enabled = value == "1"
+    bind = environment.get("FLIPPER_CAST_BIND", cast.get("bind", "127.0.0.1"))
+    try:
+        bind_ip = ipaddress.IPv4Address(bind)
+    except ipaddress.AddressValueError as error:
+        raise ValueError("Cast bind must be an IPv4 address") from error
+    if bind_ip.is_multicast or bind == "255.255.255.255":
+        raise ValueError("Cast bind must be a local unicast or wildcard address")
+    ports = {}
+    for key, variable, default in (("http_port", "FLIPPER_CAST_PORT", 18900),
+                                    ("udp_port", "FLIPPER_CAST_UDP_PORT", None)):
+        value = environment.get(variable, cast.get(key, default))
+        if value is None:
+            continue
+        if type(value) is bool or not isinstance(value, (str, int)) or not str(value).isdecimal() or not 1 <= int(value) <= 65535:
+            raise ValueError(f"cast.{key} / {variable} must be between 1 and 65535")
+        ports[key] = int(value)
+    advertised = environment.get("FLIPPER_CAST_ADVERTISE_IP", cast.get("advertise_ip"))
+    if advertised is not None:
+        try:
+            ip = ipaddress.IPv4Address(advertised)
+        except ipaddress.AddressValueError as error:
+            raise ValueError("Cast advertised address must be an IPv4 address") from error
+        if ip.is_unspecified or ip.is_multicast or ip == ipaddress.IPv4Address("255.255.255.255"):
+            raise ValueError("Cast advertised address must be reachable unicast IPv4")
+    if not enabled:
+        return []
+    args = ["-p", f"{bind}:{ports['http_port']}:{ports['http_port']}/tcp",
+            "-e", f"PS1_CAST_PORT={ports['http_port']}", "-e", "PS1_CAST_BIND=0.0.0.0"]
+    if "udp_port" in ports:
+        args += ["-p", f"{bind}:{ports['udp_port']}:{ports['udp_port']}/udp",
+                 "-e", f"PS1_CAST_UDP_PORT={ports['udp_port']}"]
+    if advertised is not None:
+        args += ["-e", f"PS1_CAST_ADVERTISE_IP={advertised}"]
+    return args
 
 
 def os_identity(config):
@@ -311,8 +376,8 @@ def build_app(config):
     run(["docker", "build", "--platform", "linux/arm64", "-t", build["image"],
          "-f", ROOT / build["dockerfile"], ROOT / "scripts"])
     build_script = r'''
-cargo test --locked --release
-cargo build --locked --release
+cargo test --locked --release --features "$CARGO_FEATURES"
+cargo build --locked --release --features "$CARGO_FEATURES"
 stage=/tmp/flipper-appdir
 mkdir "$stage"
 for file in "$@"; do cp "$file" "$stage/"; done
@@ -328,6 +393,7 @@ cp /tmp/output.AppImage "/src/build/$APP_NAME-aarch64.fap.AppImage"
          "-e", f"CARGO_HOME=/src/{build['cargo_home']}",
          "-e", f"CARGO_TARGET_DIR=/src/{build['target_dir']}",
          "-e", f"APP_NAME={app}",
+         "-e", f"CARGO_FEATURES={cargo_features(config)}",
          "-e", f"APPIMAGE_TOOL=/src/{tool.relative_to(ROOT)}",
          "-e", f"APPIMAGE_RUNTIME=/src/{runtime.relative_to(ROOT)}",
          "-w", "/src", build["image"], "sh", "-ec", build_script, "sh",
@@ -377,7 +443,7 @@ def run_emulator(config, ui_only=False):
                       stderr=subprocess.DEVNULL).returncode == 0:
         raise RuntimeError(f"Container {name} already exists; it will not be modified.")
     image = os_image(config)
-    args = [] if ui_only else deployment_args(config)
+    args = [] if ui_only else [*deployment_args(config), *cast_args(config)]
     if emulator.get("runtime_dockerfile"):
         image = f"{app}-runtime:os-{os_identity(config)[:24]}"
         run(["docker", "build", "--platform", "linux/arm64", "-t", image,

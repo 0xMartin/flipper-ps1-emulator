@@ -101,6 +101,42 @@ class WorkflowTests(unittest.TestCase):
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_cast_mapping_defaults_overrides_and_generic_features(self):
+        config = workflow.workflow.load_config()
+        self.assertEqual(workflow.workflow.cast_args(config, {}), [])
+        args = workflow.workflow.cast_args(config, {
+            "FLIPPER_CAST_ENABLED": "1", "FLIPPER_CAST_BIND": "0.0.0.0",
+            "FLIPPER_CAST_PORT": "19000", "FLIPPER_CAST_UDP_PORT": "19001",
+            "FLIPPER_CAST_ADVERTISE_IP": "192.168.1.8",
+        })
+        self.assertIn("0.0.0.0:19000:19000/tcp", args)
+        self.assertIn("0.0.0.0:19001:19001/udp", args)
+        self.assertIn("PS1_CAST_ADVERTISE_IP=192.168.1.8", args)
+        self.assertIn("PS1_CAST_PORT=19000", args)
+        self.assertNotIn("--privileged", args)
+        self.assertEqual(workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "cast-webrtc"}), "cast-webrtc")
+        generic = copy.deepcopy(config)
+        generic.pop("cast")
+        generic["build"].pop("cargo_features")
+        self.assertEqual(workflow.workflow.cast_args(generic, {}), [])
+        self.assertEqual(workflow.workflow.cargo_features(generic, {}), "")
+        generic["cast"] = {"enabled": True, "bind": "127.0.0.1", "http_port": 19002}
+        args = workflow.workflow.cast_args(generic, {})
+        self.assertIn("127.0.0.1:19002:19002/tcp", args)
+        self.assertFalse(any("/udp" in arg for arg in args))
+
+    def test_cast_rejects_invalid_overrides_even_when_disabled(self):
+        config = workflow.workflow.load_config()
+        for name, value in [
+            ("FLIPPER_CAST_ENABLED", "yes"), ("FLIPPER_CAST_PORT", "0"),
+            ("FLIPPER_CAST_UDP_PORT", "65536"), ("FLIPPER_CAST_BIND", "bad"),
+            ("FLIPPER_CAST_ADVERTISE_IP", "0.0.0.0"),
+        ]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                workflow.workflow.cast_args(config, {name: value})
+        with self.assertRaises(ValueError):
+            workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "$(bad)"})
+
     def test_release_identity_changes_with_every_os_setting(self):
         config = workflow.workflow.load_config()
         original = workflow.workflow.os_image(config)

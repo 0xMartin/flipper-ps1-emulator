@@ -1,0 +1,153 @@
+//! Validated remote-screen settings and mode selection.
+
+use std::net::Ipv4Addr;
+
+/// Browser media transport selected on the device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransportMode {
+    #[default]
+    WebSocket,
+    WebRtc,
+}
+
+impl TransportMode {
+    /// Returns the menu label for this transport.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::WebSocket => "WebSocket",
+            Self::WebRtc => "WebRTC",
+        }
+    }
+}
+
+/// Network ownership selected on the device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NetworkMode {
+    #[default]
+    Lan,
+    HostAp,
+}
+
+impl NetworkMode {
+    /// Returns the menu label for this network.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Lan => "LAN",
+            Self::HostAp => "Host AP",
+        }
+    }
+}
+
+/// Per-session bind, advertised address, and encoding limits.
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub transport: TransportMode,
+    pub network: NetworkMode,
+    pub bind: Ipv4Addr,
+    pub advertised: Option<Ipv4Addr>,
+    pub port: u16,
+    pub udp_port: u16,
+    pub width: u32,
+    pub fps: u32,
+}
+
+impl Config {
+    /// Reads explicit environment overrides for the selected `transport` and `network`.
+    pub fn from_env(transport: TransportMode, network: NetworkMode) -> Result<Self, String> {
+        Self::read(transport, network, |name| std::env::var(name).ok())
+    }
+
+    fn read(
+        transport: TransportMode,
+        network: NetworkMode,
+        get: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, String> {
+        let number = |name: &str, default: u32, min: u32, max: u32| {
+            let value = match get(name) {
+                Some(value) => value
+                    .parse::<u32>()
+                    .map_err(|_| format!("Invalid {name}"))?,
+                None => default,
+            };
+            if !(min..=max).contains(&value) {
+                return Err(format!("{name} must be between {min} and {max}"));
+            }
+            Ok(value)
+        };
+        let address = |name: &str| {
+            get(name)
+                .map(|value| {
+                    value
+                        .parse::<Ipv4Addr>()
+                        .map_err(|_| format!("Invalid {name}"))
+                })
+                .transpose()
+        };
+        let advertised = address("PS1_CAST_ADVERTISE_IP")?;
+        if advertised
+            .is_some_and(|ip| ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast())
+        {
+            return Err("PS1_CAST_ADVERTISE_IP must be a reachable unicast IPv4 address".into());
+        }
+        Ok(Self {
+            transport,
+            network,
+            bind: address("PS1_CAST_BIND")?.unwrap_or(Ipv4Addr::UNSPECIFIED),
+            advertised,
+            port: number("PS1_CAST_PORT", 18900, 1, 65535)? as u16,
+            udp_port: number("PS1_CAST_UDP_PORT", 18901, 1, 65535)? as u16,
+            width: number("PS1_CAST_WIDTH", 640, 160, 1280)? & !1,
+            fps: number("PS1_CAST_FPS", 60, 1, 60)?,
+        })
+    }
+}
+
+/// Formats an IPv4 viewer URL without guessing a routable address.
+pub fn viewer_url(ip: Ipv4Addr, port: u16) -> String {
+    format!("http://{ip}:{port}/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modes_defaults_and_overrides_are_explicit() {
+        let defaults =
+            Config::read(TransportMode::default(), NetworkMode::default(), |_| None).unwrap();
+        assert_eq!(defaults.transport, TransportMode::WebSocket);
+        assert_eq!(defaults.network, NetworkMode::Lan);
+        let overrides = Config::read(
+            TransportMode::WebRtc,
+            NetworkMode::HostAp,
+            |name| match name {
+                "PS1_CAST_PORT" => Some("19000".into()),
+                "PS1_CAST_WIDTH" => Some("321".into()),
+                "PS1_CAST_ADVERTISE_IP" => Some("192.168.1.8".into()),
+                _ => None,
+            },
+        )
+        .unwrap();
+        assert_eq!(overrides.port, 19000);
+        assert_eq!(overrides.width, 320);
+        assert_eq!(overrides.transport, TransportMode::WebRtc);
+        assert_eq!(overrides.network, NetworkMode::HostAp);
+        assert_eq!(
+            viewer_url(overrides.advertised.unwrap(), overrides.port),
+            "http://192.168.1.8:19000/"
+        );
+        for (name, value) in [
+            ("PS1_CAST_PORT", "0"),
+            ("PS1_CAST_FPS", "61"),
+            ("PS1_CAST_BIND", "bad"),
+            ("PS1_CAST_ADVERTISE_IP", "0.0.0.0"),
+        ] {
+            assert!(
+                Config::read(TransportMode::default(), NetworkMode::default(), |key| (key
+                    == name)
+                    .then(|| value.into()))
+                .is_err()
+            );
+        }
+    }
+}

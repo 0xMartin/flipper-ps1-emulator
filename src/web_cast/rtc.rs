@@ -1,0 +1,415 @@
+//! Feature-gated H.264/Opus WebRTC with local ICE and one explicitly bound UDP port.
+
+use super::{CastTransport, Config, Pcm, Video};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::{Mutex, Semaphore};
+use webrtc::api::media_engine::{MediaEngine, MIME_TYPE_H264, MIME_TYPE_OPUS};
+use webrtc::api::setting_engine::SettingEngine;
+use webrtc::api::{APIBuilder, API};
+use webrtc::ice::network_type::NetworkType;
+use webrtc::ice::udp_mux::{UDPMux, UDPMuxDefault, UDPMuxParams};
+use webrtc::ice::udp_network::UDPNetwork;
+use webrtc::ice_transport::ice_candidate_type::RTCIceCandidateType;
+use webrtc::peer_connection::configuration::RTCConfiguration;
+use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
+use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
+use webrtc::peer_connection::RTCPeerConnection;
+use webrtc::rtp_transceiver::rtp_codec::{
+    RTCRtpCodecCapability, RTCRtpCodecParameters, RTPCodecType,
+};
+use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
+
+/// Shared local signaling endpoint and media tracks, limited to four viewers.
+pub(super) struct Rtc {
+    api: API,
+    pub video: Arc<TrackLocalStaticSample>,
+    pub audio: Arc<TrackLocalStaticSample>,
+    peers: Mutex<Vec<Arc<RTCPeerConnection>>>,
+    slots: Arc<Semaphore>,
+    mux: Arc<UDPMuxDefault>,
+    keyframe: AtomicBool,
+}
+
+impl Rtc {
+    /// Constructs host-only ICE with `config`'s fixed UDP bind/advertised address.
+    pub async fn new(config: &Config) -> Result<Self, String> {
+        let mut media = MediaEngine::default();
+        let video_codec = RTCRtpCodecCapability {
+            mime_type: MIME_TYPE_H264.into(),
+            clock_rate: 90000,
+            sdp_fmtp_line: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"
+                .into(),
+            ..Default::default()
+        };
+        let audio_codec = RTCRtpCodecCapability {
+            mime_type: MIME_TYPE_OPUS.into(),
+            clock_rate: 48000,
+            channels: 2,
+            sdp_fmtp_line: "minptime=10;stereo=1;useinbandfec=0".into(),
+            ..Default::default()
+        };
+        media
+            .register_codec(
+                RTCRtpCodecParameters {
+                    capability: video_codec.clone(),
+                    payload_type: 102,
+                    ..Default::default()
+                },
+                RTPCodecType::Video,
+            )
+            .map_err(|error| error.to_string())?;
+        media
+            .register_codec(
+                RTCRtpCodecParameters {
+                    capability: audio_codec.clone(),
+                    payload_type: 111,
+                    ..Default::default()
+                },
+                RTPCodecType::Audio,
+            )
+            .map_err(|error| error.to_string())?;
+        let socket = tokio::net::UdpSocket::bind((config.bind, config.udp_port))
+            .await
+            .map_err(|error| format!("Cannot bind WebRTC UDP port: {error}"))?;
+        let mux = UDPMuxDefault::new(UDPMuxParams::new(socket));
+        let mut settings = SettingEngine::default();
+        settings.set_udp_network(UDPNetwork::Muxed(mux.clone()));
+        settings.set_network_types(vec![NetworkType::Udp4]);
+        settings.set_ice_multicast_dns_mode(webrtc::ice::mdns::MulticastDnsMode::Disabled);
+        settings.set_ice_timeouts(
+            Some(Duration::from_secs(3)),
+            Some(Duration::from_secs(5)),
+            Some(Duration::from_secs(1)),
+        );
+        let bind = config.bind;
+        settings.set_ip_filter(Box::new(move |ip| match ip {
+            std::net::IpAddr::V4(ip) => !ip.is_loopback() && (bind.is_unspecified() || bind == ip),
+            _ => false,
+        }));
+        if let Some(ip) = config.advertised {
+            settings.set_nat_1to1_ips(vec![ip.to_string()], RTCIceCandidateType::Host);
+        }
+        Ok(Self {
+            api: APIBuilder::new()
+                .with_media_engine(media)
+                .with_setting_engine(settings)
+                .build(),
+            video: Arc::new(TrackLocalStaticSample::new(
+                video_codec,
+                "video".into(),
+                "ps1".into(),
+            )),
+            audio: Arc::new(TrackLocalStaticSample::new(
+                audio_codec,
+                "audio".into(),
+                "ps1".into(),
+            )),
+            peers: Mutex::new(Vec::new()),
+            slots: Arc::new(Semaphore::new(4)),
+            mux,
+            keyframe: AtomicBool::new(true),
+        })
+    }
+
+    /// Answers a receive-only browser offer; no data channels or control endpoints are exposed.
+    pub async fn offer(
+        self: &Arc<Self>,
+        offer: RTCSessionDescription,
+    ) -> Result<RTCSessionDescription, String> {
+        let permit = self
+            .slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| "Maximum WebRTC viewers reached")?;
+        let peer = Arc::new(
+            self.api
+                .new_peer_connection(RTCConfiguration::default())
+                .await
+                .map_err(|error| error.to_string())?,
+        );
+        let result = tokio::time::timeout(Duration::from_secs(8), async {
+            for track in [self.video.clone(), self.audio.clone()] {
+                let sender = peer.add_track(track).await.map_err(|error| error.to_string())?;
+                let owner = Arc::downgrade(self);
+                tokio::spawn(async move {
+                    let mut buffer = [0u8; 1500];
+                    while let Ok((packets, _)) = sender.read(&mut buffer).await {
+                        if packets.iter().any(|packet| packet.as_any().is::<webrtc::rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication>()) {
+                            if let Some(owner) = owner.upgrade() { owner.keyframe.store(true, Ordering::Release); }
+                        }
+                    }
+                });
+            }
+            peer.set_remote_description(offer).await.map_err(|error| error.to_string())?;
+            let answer = peer.create_answer(None).await.map_err(|error| error.to_string())?;
+            let mut gathering = peer.gathering_complete_promise().await;
+            peer.set_local_description(answer).await.map_err(|error| error.to_string())?;
+            gathering.recv().await;
+            peer.local_description().await.ok_or_else(|| "Missing WebRTC answer".to_string())
+        }).await;
+        let answer = match result {
+            Ok(Ok(answer)) => answer,
+            error => {
+                if let Err(error) = peer.close().await {
+                    eprintln!("WebRTC offer cleanup: {error}");
+                }
+                return Err(match error {
+                    Ok(Err(error)) => error,
+                    _ => "WebRTC signaling timed out".into(),
+                });
+            }
+        };
+        self.peers.lock().await.push(peer.clone());
+        let owner = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let _permit = permit;
+            let started = Instant::now();
+            let mut connected = false;
+            loop {
+                let state = peer.connection_state();
+                if state == RTCPeerConnectionState::Connected && !connected {
+                    connected = true;
+                    if let Some(owner) = owner.upgrade() {
+                        owner.keyframe.store(true, Ordering::Release);
+                    }
+                }
+                if matches!(
+                    state,
+                    RTCPeerConnectionState::Failed
+                        | RTCPeerConnectionState::Closed
+                        | RTCPeerConnectionState::Disconnected
+                ) || (!connected && started.elapsed() > Duration::from_secs(10))
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            if let Err(error) = peer.close().await {
+                eprintln!("WebRTC peer cleanup: {error}");
+            }
+            if let Some(owner) = owner.upgrade() {
+                owner
+                    .peers
+                    .lock()
+                    .await
+                    .retain(|item| !Arc::ptr_eq(item, &peer));
+            }
+        });
+        Ok(answer)
+    }
+
+    /// Closes all owned peers and the shared UDP mux.
+    pub async fn close(&self) {
+        let peers = std::mem::take(&mut *self.peers.lock().await);
+        for peer in peers {
+            if let Err(error) = peer.close().await {
+                eprintln!("WebRTC shutdown: {error}");
+            }
+        }
+        if let Err(error) = self.mux.close().await {
+            eprintln!("WebRTC UDP shutdown: {error}");
+        }
+    }
+}
+
+/// Low-delay software codecs operating outside the emulation thread.
+pub(super) struct Encoder {
+    rtc: Arc<Rtc>,
+    video: openh264::encoder::Encoder,
+    audio: opus::Encoder,
+    runtime: tokio::runtime::Handle,
+    width: u32,
+    fps: u32,
+    last_keyframe: Instant,
+    previous_video: Option<u64>,
+    resampler: Resampler,
+}
+
+impl Encoder {
+    /// Initializes static H.264/Opus codecs with bounded real-time settings.
+    pub fn new(
+        rtc: Arc<Rtc>,
+        width: u32,
+        fps: u32,
+        runtime: tokio::runtime::Handle,
+    ) -> Result<Self, String> {
+        use openh264::encoder::{
+            BitRate, Complexity, EncoderConfig, FrameRate, Profile, RateControlMode,
+        };
+        let config = EncoderConfig::new()
+            .bitrate(BitRate::from_bps(2_000_000))
+            .max_frame_rate(FrameRate::from_hz(fps as f32))
+            .profile(Profile::Baseline)
+            .rate_control_mode(RateControlMode::Bitrate)
+            .complexity(Complexity::Low)
+            .num_threads(1);
+        let video = openh264::encoder::Encoder::with_api_config(
+            openh264::OpenH264API::from_source(),
+            config,
+        )
+        .map_err(|error| format!("H.264 encoder: {error}"))?;
+        let mut audio =
+            opus::Encoder::new(48000, opus::Channels::Stereo, opus::Application::LowDelay)
+                .map_err(|error| format!("Opus encoder: {error}"))?;
+        audio
+            .set_bitrate(opus::Bitrate::Bits(96_000))
+            .map_err(|error| error.to_string())?;
+        audio.set_complexity(3).map_err(|error| error.to_string())?;
+        Ok(Self {
+            rtc,
+            video,
+            audio,
+            runtime,
+            width,
+            fps,
+            last_keyframe: Instant::now(),
+            previous_video: None,
+            resampler: Resampler::default(),
+        })
+    }
+
+    fn write(
+        &self,
+        track: &TrackLocalStaticSample,
+        bytes: Vec<u8>,
+        duration: Duration,
+    ) -> Result<bool, String> {
+        self.runtime.block_on(async {
+            match tokio::time::timeout(
+                Duration::from_millis(60),
+                track.write_sample(&webrtc::media::Sample {
+                    data: bytes.into(),
+                    duration,
+                    ..Default::default()
+                }),
+            )
+            .await
+            {
+                Ok(Ok(())) => Ok(true),
+                Ok(Err(error)) => Err(format!("WebRTC media write: {error}")),
+                Err(_) => {
+                    eprintln!("WebRTC media deadline exceeded; dropped stale sample");
+                    Ok(false)
+                }
+            }
+        })
+    }
+}
+
+impl CastTransport for Encoder {
+    fn video(&mut self, video: Video) -> Result<(), String> {
+        let (pixels, width, height) = super::video::rgb(&video.frame, self.width)?;
+        let yuv = openh264::formats::YUVBuffer::from_rgb_source(
+            openh264::formats::RgbSliceU8::new(&pixels, (width as usize, height as usize)),
+        );
+        if self.last_keyframe.elapsed() >= Duration::from_secs(1)
+            || self.rtc.keyframe.swap(false, Ordering::AcqRel)
+        {
+            self.video.force_intra_frame();
+            self.last_keyframe = Instant::now();
+        }
+        let bytes = self
+            .video
+            .encode(&yuv)
+            .map_err(|error| format!("H.264 encode: {error}"))?
+            .to_vec();
+        let duration = self
+            .previous_video
+            .replace(video.timestamp)
+            .map(|previous| {
+                Duration::from_millis(video.timestamp.saturating_sub(previous).clamp(1, 100))
+            })
+            .unwrap_or_else(|| Duration::from_secs_f64(1.0 / self.fps as f64));
+        if !bytes.is_empty() && !self.write(&self.rtc.video, bytes, duration)? {
+            self.rtc.keyframe.store(true, Ordering::Release);
+        }
+        Ok(())
+    }
+
+    fn audio(&mut self, audio: Pcm) -> Result<(), String> {
+        for samples in self.resampler.push(audio)? {
+            let encoded = self
+                .audio
+                .encode_vec(&samples, 4000)
+                .map_err(|error| format!("Opus encode: {error}"))?;
+            self.write(&self.rtc.audio, encoded, Duration::from_millis(20))?;
+        }
+        Ok(())
+    }
+}
+
+/// Streaming linear resampler retaining less than one 20 ms Opus packet.
+#[derive(Default)]
+struct Resampler {
+    source: Vec<[i16; 2]>,
+    position: f64,
+    rate: u32,
+    pending: Vec<i16>,
+}
+
+impl Resampler {
+    fn push(&mut self, audio: Pcm) -> Result<Vec<Vec<i16>>, String> {
+        if !(1000..=384000).contains(&audio.rate) || audio.samples.len() % 2 != 0 {
+            return Err("Invalid WebRTC PCM audio".into());
+        }
+        if self.rate != audio.rate {
+            self.source.clear();
+            self.pending.clear();
+            self.position = 0.0;
+            self.rate = audio.rate;
+        }
+        self.source.extend(
+            audio
+                .samples
+                .chunks_exact(2)
+                .map(|sample| [sample[0], sample[1]]),
+        );
+        let mut packets = Vec::new();
+        while self.position + 1.0 < self.source.len() as f64 {
+            let index = self.position.floor() as usize;
+            let fraction = self.position - index as f64;
+            for channel in 0..2 {
+                let a = self.source[index][channel] as f64;
+                let b = self.source[index + 1][channel] as f64;
+                self.pending.push((a + (b - a) * fraction).round() as i16);
+            }
+            self.position += self.rate as f64 / 48000.0;
+            if self.pending.len() == 1920 {
+                packets.push(std::mem::take(&mut self.pending));
+            }
+        }
+        let consumed = (self.position.floor() as usize).min(self.source.len().saturating_sub(1));
+        self.source.drain(..consumed);
+        self.position -= consumed as f64;
+        Ok(packets)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn resamples_continuously_and_limits_packet_size() {
+        let mut resampler = Resampler::default();
+        let mut count = 0;
+        for _ in 0..60 {
+            for packet in resampler
+                .push(Pcm {
+                    samples: vec![1234; 1470],
+                    rate: 44100,
+                    timestamp: 0,
+                })
+                .unwrap()
+            {
+                assert_eq!(packet.len(), 1920);
+                assert!(packet.iter().all(|&sample| sample == 1234));
+                count += packet.len() / 2;
+            }
+            assert!(resampler.source.len() <= 2);
+            assert!(resampler.pending.len() < 1920);
+        }
+        assert!((47040..=48000).contains(&count));
+    }
+}

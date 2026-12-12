@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flipper PS1 — Remote Screen</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#080808;color:#ddd;font:18px system-ui}
+main{height:100%;display:flex;flex-direction:column;align-items:center}
+#screen{flex:1;min-height:0;width:100%;position:relative}
+canvas,video{position:absolute;width:100%;height:100%;object-fit:contain}
+canvas{object-fit:contain}video{display:none}
+footer{display:flex;gap:1em;align-items:center;padding:.6em;flex-wrap:wrap}
+button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em}
+</style>
+<main><div id="screen"><canvas id="canvas"></canvas><video id="video" autoplay playsinline muted></video></div>
+<footer><span id="status">Connecting…</span><button id="audio">Enable audio</button><button id="full">Full screen</button></footer></main>
+<script>
+'use strict';
+const statusEl=document.getElementById('status'),canvas=document.getElementById('canvas');
+const context=canvas.getContext('2d'),video=document.getElementById('video');
+let socket,peer,audioContext,audioEnabled=false,offset=0,nextAudio=0,frames=0,lastFps=performance.now(),fps=0;
+let stopped=false,retry,sourceNodes=new Set();
+function fail(error){statusEl.textContent=String(error.message||error);console.error(error)}
+function acknowledge(type){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(type)}
+function countFrame(age){
+  frames++;const now=performance.now();
+  if(now-lastFps>=1000){fps=Math.round(frames*1000/(now-lastFps));frames=0;lastFps=now}
+  statusEl.textContent=`${fps} FPS · ${Math.max(0,Math.round(age))} ms capture age (estimate)`;
+}
+function clearAudio(){for(const source of sourceNodes)source.stop();sourceNodes.clear();nextAudio=0}
+document.getElementById('audio').onclick=async()=>{
+  try{
+    if(!audioContext)audioContext=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    await audioContext.resume();audioEnabled=!audioEnabled;video.muted=!audioEnabled;
+    if(!audioEnabled)clearAudio();
+    document.getElementById('audio').textContent=audioEnabled?'Mute audio':'Enable audio';
+    if(peer)await video.play();
+  }catch(error){fail(error)}
+};
+document.getElementById('full').onclick=()=>document.documentElement.requestFullscreen().catch(fail);
+async function receive(event){
+  const bytes=event.data,view=new DataView(bytes),kind=view.getUint8(0);
+  const timestamp=Number(view.getBigUint64(1,true)),age=Date.now()+offset-timestamp;
+  if(kind===1){
+    try{
+      if(age>250)return;
+      const image=await createImageBitmap(new Blob([bytes.slice(9)],{type:'image/jpeg'}));
+      if(Date.now()+offset-timestamp<=250){
+        canvas.width=image.width;canvas.height=image.height;context.drawImage(image,0,0);countFrame(age);
+      }
+      image.close();
+    }catch(error){fail(error)}finally{acknowledge('v')}
+  }else if(kind===2){
+    try{
+      if(!audioEnabled||!audioContext||audioContext.state!=='running'||age>100)return;
+      const rate=view.getUint32(9,true),length=(bytes.byteLength-13)/4;
+      const now=audioContext.currentTime;
+      if(nextAudio-now>0.08){clearAudio()}
+      const buffer=audioContext.createBuffer(2,length,rate);
+      for(let channel=0;channel<2;channel++){
+        const data=buffer.getChannelData(channel);
+        for(let i=0;i<length;i++)data[i]=view.getInt16(13+(i*2+channel)*2,true)/32768;
+      }
+      const source=audioContext.createBufferSource();source.buffer=buffer;source.connect(audioContext.destination);
+      sourceNodes.add(source);source.onended=()=>sourceNodes.delete(source);
+      const start=Math.max(now+0.01,nextAudio);source.start(start);nextAudio=start+length/rate;
+    }catch(error){fail(error)}finally{acknowledge('a')}
+  }
+}
+async function connect(){
+  try{
+    const start=Date.now(),response=await fetch('/status',{cache:'no-store'});
+    if(!response.ok)throw Error('Server unavailable');
+    const config=await response.json();offset=config.time-(start+Date.now())/2;
+    if(config.mode==='WebSocket'){
+      video.style.display='none';canvas.style.display='block';
+      socket=new WebSocket(`ws://${location.host}/ws`);socket.binaryType='arraybuffer';
+      socket.onmessage=receive;socket.onerror=()=>fail(Error('WebSocket connection failed'));
+      socket.onclose=()=>{clearAudio();statusEl.textContent='Disconnected — reconnecting…';if(!stopped)retry=setTimeout(connect,1000)};
+    }else{
+      if(!window.RTCPeerConnection)throw Error('This browser does not support WebRTC');
+      canvas.style.display='none';video.style.display='block';
+      peer=new RTCPeerConnection({iceServers:[]});
+      peer.addTransceiver('video',{direction:'recvonly'});peer.addTransceiver('audio',{direction:'recvonly'});
+      peer.ontrack=event=>{if(!video.srcObject)video.srcObject=new MediaStream();video.srcObject.addTrack(event.track);video.play().catch(fail)};
+      peer.onconnectionstatechange=()=>{
+        statusEl.textContent=`WebRTC: ${peer.connectionState}`;
+        if(['failed','disconnected','closed'].includes(peer.connectionState)){
+          const old=peer;peer=null;old.onconnectionstatechange=null;old.close();video.srcObject=null;
+          if(!stopped)retry=setTimeout(connect,1000);
+        }
+      };
+      await peer.setLocalDescription(await peer.createOffer());
+      await new Promise((resolve,reject)=>{
+        if(peer.iceGatheringState==='complete'){resolve();return}
+        const timeout=setTimeout(()=>reject(Error('Local ICE gathering timed out')),5000);
+        peer.onicegatheringstatechange=()=>{if(peer.iceGatheringState==='complete'){clearTimeout(timeout);resolve()}};
+      });
+      const answer=await fetch('/offer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(peer.localDescription)});
+      if(!answer.ok)throw Error(await answer.text());
+      await peer.setRemoteDescription(await answer.json());
+    }
+  }catch(error){
+    fail(error);
+    if(peer){peer.onconnectionstatechange=null;peer.close();peer=null;video.srcObject=null}
+    if(!stopped)retry=setTimeout(connect,2000);
+  }
+}
+setInterval(async()=>{
+  if(!peer||peer.connectionState!=='connected')return;
+  try{
+    const stats=await peer.getStats();
+    for(const report of stats.values()){
+      if(report.type==='inbound-rtp'&&report.kind==='video'){
+        const delay=report.jitterBufferEmittedCount?report.jitterBufferDelay/report.jitterBufferEmittedCount*1000:0;
+        statusEl.textContent=`${Math.round(report.framesPerSecond||0)} FPS · ${Math.round(delay)} ms jitter buffer (not end-to-end)`;
+      }
+    }
+  }catch(error){fail(error)}
+},1000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearAudio()});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retry);if(socket)socket.close();if(peer)peer.close();clearAudio()});
+connect();
+</script>
+</html>

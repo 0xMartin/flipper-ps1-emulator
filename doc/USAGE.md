@@ -75,3 +75,74 @@ highlights represent L3/R3 presses, not analog movement.
 Display settings are adjusted with left/right. **Edit** resets display
 settings to their defaults. Deleting save files requires a second
 confirmation.
+
+## Play on Remote Screen
+
+Open a game's page and select **Play on Remote Screen**. The setup page keeps
+**Continue** and **Start New Session** with their normal save semantics, followed
+by **Transport: WebSocket / WebRTC** and **Network: LAN / Host AP**. Change selectors
+with left/right or OK. Defaults are WebSocket and LAN.
+
+Start the game, then open the displayed `http://IP:port/` on a TV or browser
+on the same network. The viewer is embedded in the app; no CDN, internet
+connection, STUN server, or TURN server is required. It cannot send controller
+input or stop the game. **Enable audio** requires a browser gesture; **Full
+screen** also requires browser support and a gesture.
+
+The device shows a two-row address/CPU/battery/power bar and the existing live
+PS1 controller illustration. CPU utilization comes from Linux `/proc/stat`;
+battery capacity and electrical power come from the battery's Linux sysfs
+interface (the same system source used by FlipCTL). Missing measurements show
+`N/A`, particularly in Docker. Power is battery electrical flow magnitude, not
+a measurement of total wall-plug consumption.
+
+**Disconnect / Stop**, or **PTT + Back** on physical keys, stops casting only:
+local video and audio resume and the game keeps running. Ordinary **Back**
+still saves and exits. Game exit, window exit, and stream errors tear down the
+server and any owned hotspot. Closing a browser does not stop the game or
+server; reconnecting is supported. NetworkManager cleanup failures are reported.
+
+### Transport and latency
+
+- **WebSocket** works on most modern TV browsers. It sends full-color JPEG
+  frames to canvas and stereo PCM to Web Audio. Raw video has one replaceable
+  slot; audio has four bounded slots. Viewers acknowledge video/audio
+  separately, with at most one unacknowledged message of each kind.
+  Slow sends expire at 100 ms; missing acknowledgements disconnect at 250 ms.
+  The viewer discards stale frames and limits scheduled sound to roughly 80 ms.
+  This bounds application queues, not TCP/Wi-Fi retransmission time.
+- **WebRTC** requires a build with the `cast-webrtc` Cargo feature, and a TV
+  with WebRTC H.264/Opus support. It uses real-time baseline H.264, 20 ms
+  Opus packets, and UDP/RTP with host-only IPv4 ICE. One fixed UDP port is
+  shared by up to four viewers. It avoids TCP head-of-line blocking but still
+  has browser decoder/jitter buffers and software-encoding costs.
+  Unsupported builds report an error rather than silently switching transport.
+
+Expect roughly tens to low hundreds of milliseconds on a healthy LAN, depending
+on the device, game, codec, browser, and TV processing. These are expectations,
+not measured Flipper One guarantees. Enable the TV's game mode and prefer
+Ethernet or uncongested 5 GHz Wi-Fi. The WebSocket indicator estimates capture
+age after clock calibration; the WebRTC indicator shows decoder FPS and
+average jitter-buffer delay, **not** true end-to-end latency.
+
+### LAN and Host AP
+
+LAN binds to available interfaces and discovers local IPv4 viewer addresses.
+Use `PS1_CAST_BIND` to restrict the bind interface, or `PS1_CAST_ADVERTISE_IP`
+to explicitly advertise a reachable address behind Docker/NAT. See
+[configuration](CONFIGURATION.md#remote-screen-runtime-settings).
+
+Host AP is Linux-only and requires NetworkManager (`nmcli`), an AP-capable
+Wi-Fi interface, and authorization to manage it. Supply
+`PS1_CAST_AP_INTERFACE`, `PS1_CAST_AP_SSID`, and `PS1_CAST_AP_PASSWORD` before
+launching. The WPA2 password must be ASCII, 8–63 bytes; the SSID is 1–32 bytes.
+No default password is embedded or printed. A temporary uniquely named
+connection is created, auto-connect is disabled, and that connection alone is
+deleted on teardown. Existing connection profiles are not deleted or edited,
+but activating a hotspot on a shared Wi-Fi radio can disconnect its LAN link.
+NetworkManager decides how to reactivate the previous connection afterward.
+
+Host AP is explicitly unavailable in Docker or non-Linux previews; the app
+does not request elevated privileges or silently fall back to LAN.
+For connection issues, check the host firewall, guest-network/AP client
+isolation, and whether the TV and device are on the same reachable network.

@@ -16,6 +16,14 @@ to Flipper One. Browse games, configure controls and display options, and
 manage per-game saves from the device's compact interface. The emulator core,
 BIOS files, and games are supplied separately and are not included.
 
+**Play on Remote Screen** casts full-color gameplay and audio to an embedded
+TV/browser viewer while Flipper One displays live controller diagnostics and
+system telemetry. WebSocket is the default; optional `cast-webrtc` builds add
+H.264/Opus over local UDP/RTP. Choose LAN or a Linux NetworkManager Host AP.
+Disconnect returns to local gameplay without ending the session.
+See [remote-screen usage](doc/USAGE.md#play-on-remote-screen) and
+[opt-in Docker LAN testing](doc/DOCKER.md#remote-screen-lan-testing).
+
 <p align="center">
   <img src="doc/img/menu_and_game.png" alt="Flipper PS1 game library and in-game display" width="800">
 </p>

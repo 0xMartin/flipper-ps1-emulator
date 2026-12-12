@@ -3,6 +3,7 @@
 mod emulation;
 mod games;
 mod ui;
+mod web_cast;
 
 slint::include_modules!();
 

@@ -1,0 +1,437 @@
+//! Embedded HTTP viewer and deadline-bounded, acknowledgement-paced WebSockets.
+
+use super::{Capture, CastTransport, Config, Pcm, Status, TransportMode, Video};
+use axum::extract::{
+    ws::{Message, WebSocket},
+    State, WebSocketUpgrade,
+};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::{watch, Semaphore};
+
+const DEADLINE: Duration = Duration::from_millis(250);
+
+#[derive(Clone)]
+struct Web {
+    video: watch::Receiver<Arc<Vec<u8>>>,
+    audio: watch::Receiver<Arc<Vec<u8>>>,
+    clients: Arc<Semaphore>,
+    mode: TransportMode,
+    status: Arc<Mutex<Status>>,
+    #[cfg(feature = "cast-webrtc")]
+    rtc: Option<Arc<super::rtc::Rtc>>,
+}
+
+struct SocketTransport {
+    video: watch::Sender<Arc<Vec<u8>>>,
+    audio: watch::Sender<Arc<Vec<u8>>>,
+    width: u32,
+}
+
+impl CastTransport for SocketTransport {
+    fn video(&mut self, video: Video) -> Result<(), String> {
+        let (rgb, width, height) = super::video::rgb(&video.frame, self.width)?;
+        let mut packet = vec![1];
+        packet.extend_from_slice(&video.timestamp.to_le_bytes());
+        jpeg_encoder::Encoder::new(&mut packet, 75)
+            .encode(
+                &rgb,
+                width as u16,
+                height as u16,
+                jpeg_encoder::ColorType::Rgb,
+            )
+            .map_err(|error| format!("Cast JPEG encoder: {error}"))?;
+        self.video.send_replace(Arc::new(packet));
+        Ok(())
+    }
+
+    fn audio(&mut self, audio: Pcm) -> Result<(), String> {
+        let mut packet = vec![2];
+        packet.extend_from_slice(&audio.timestamp.to_le_bytes());
+        packet.extend_from_slice(&audio.rate.to_le_bytes());
+        for sample in audio.samples {
+            packet.extend_from_slice(&sample.to_le_bytes());
+        }
+        self.audio.send_replace(Arc::new(packet));
+        Ok(())
+    }
+}
+
+/// Runs HTTP and encoding on a dedicated runtime, reporting initialization through `ready`.
+pub(super) fn run(
+    config: Config,
+    listener: std::net::TcpListener,
+    capture: &Arc<Capture>,
+    status: &Arc<Mutex<Status>>,
+    stop: &Arc<AtomicBool>,
+    ready: std::sync::mpsc::SyncSender<Result<(), String>>,
+) -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())?;
+    runtime.block_on(async {
+        let (video_tx, video_rx) = watch::channel(Arc::new(Vec::new()));
+        let (audio_tx, audio_rx) = watch::channel(Arc::new(Vec::new()));
+        #[cfg(feature = "cast-webrtc")]
+        let rtc = if config.transport == TransportMode::WebRtc {
+            match super::rtc::Rtc::new(&config).await {
+                Ok(rtc) => Some(Arc::new(rtc)),
+                Err(error) => {
+                    let _ = ready.send(Err(error.clone()));
+                    return Err(error);
+                }
+            }
+        } else {
+            None
+        };
+        let web = Web {
+            video: video_rx,
+            audio: audio_rx,
+            clients: Arc::new(Semaphore::new(4)),
+            mode: config.transport,
+            status: status.clone(),
+            #[cfg(feature = "cast-webrtc")]
+            rtc: rtc.clone(),
+        };
+        let routes = Router::new()
+            .route("/", get(|| async { Html(include_str!("viewer.html")) }))
+            .route("/status", get(info))
+            .route("/ws", get(upgrade));
+        #[cfg(feature = "cast-webrtc")]
+        let routes = if config.transport == TransportMode::WebRtc {
+            routes.route("/offer", axum::routing::post(offer))
+        } else { routes };
+        let app = routes
+            .with_state(web)
+            .layer(axum::extract::DefaultBodyLimit::max(64 * 1024));
+        let listener =
+            tokio::net::TcpListener::from_std(listener).map_err(|error| error.to_string())?;
+        let server_stop = stop.clone();
+        let server = tokio::spawn(async move {
+            let shutdown = server_stop.clone();
+            let result = axum::serve(listener, app)
+                .with_graceful_shutdown(async move {
+                    while !shutdown.load(Ordering::Acquire) {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                })
+                .await;
+            server_stop.store(true, Ordering::Release);
+            result
+        });
+        let transport: Box<dyn CastTransport> = {
+            #[cfg(feature = "cast-webrtc")]
+            if let Some(rtc) = rtc.clone() {
+                match super::rtc::Encoder::new(
+                    rtc,
+                    config.width,
+                    config.fps,
+                    runtime.handle().clone(),
+                ) {
+                    Ok(encoder) => Box::new(encoder),
+                    Err(error) => {
+                        stop.store(true, Ordering::Release);
+                        let _ = ready.send(Err(error.clone()));
+                        return Err(error);
+                    }
+                }
+            } else {
+                Box::new(SocketTransport {
+                    video: video_tx,
+                    audio: audio_tx,
+                    width: config.width,
+                })
+            }
+            #[cfg(not(feature = "cast-webrtc"))]
+            {
+                Box::new(SocketTransport {
+                    video: video_tx,
+                    audio: audio_tx,
+                    width: config.width,
+                })
+            }
+        };
+        let encoder_capture = capture.clone();
+        let encoder_stop = stop.clone();
+        let encoder_status = status.clone();
+        let encoder = tokio::task::spawn_blocking(move || {
+            encode_loop(
+                transport,
+                &encoder_capture,
+                &encoder_status,
+                &encoder_stop,
+                config.fps,
+            )
+        });
+        ready.send(Ok(())).map_err(|error| error.to_string())?;
+        let result = encoder.await.map_err(|error| error.to_string())?;
+        stop.store(true, Ordering::Release);
+        // Drop all upgraded sockets/peers; graceful HTTP drain must not wait on viewers.
+        #[cfg(feature = "cast-webrtc")]
+        if let Some(rtc) = rtc {
+            rtc.close().await;
+        }
+        match tokio::time::timeout(Duration::from_millis(300), server).await {
+            Ok(Ok(Ok(()))) => {}
+            Ok(Ok(Err(error))) => return Err(format!("Cast HTTP server: {error}")),
+            Ok(Err(error)) => return Err(format!("Cast HTTP task: {error}")),
+            Err(_) => {}
+        }
+        result
+    })
+}
+
+fn encode_loop(
+    mut transport: Box<dyn CastTransport>,
+    capture: &Capture,
+    status: &Mutex<Status>,
+    stop: &AtomicBool,
+    fps: u32,
+) -> Result<(), String> {
+    let interval = Duration::from_secs_f64(1.0 / fps as f64);
+    let mut next_frame = Instant::now();
+    let mut next_telemetry = Instant::now();
+    let mut telemetry = super::telemetry::Telemetry::default();
+    while !stop.load(Ordering::Acquire) {
+        if Instant::now() >= next_frame {
+            if let Some(frame) = capture.video.pop() {
+                if super::timestamp().saturating_sub(frame.timestamp) <= 100 {
+                    transport.video(frame)?;
+                }
+            }
+            next_frame = Instant::now() + interval;
+        }
+        while let Some(audio) = capture.audio.pop() {
+            if super::timestamp().saturating_sub(audio.timestamp) <= 100 {
+                transport.audio(audio)?;
+            }
+        }
+        if Instant::now() >= next_telemetry {
+            status
+                .lock()
+                .map_err(|_| "Cast telemetry state is poisoned")?
+                .telemetry = telemetry.sample();
+            next_telemetry = Instant::now() + Duration::from_secs(1);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    Ok(())
+}
+
+async fn info(State(web): State<Web>) -> Json<serde_json::Value> {
+    let addresses = match web.status.lock() {
+        Ok(status) => status.addresses.clone(),
+        Err(_) => { eprintln!("Cast status state is poisoned"); Vec::new() }
+    };
+    Json(serde_json::json!({ "mode": web.mode.label(), "time": super::timestamp(), "addresses": addresses }))
+}
+
+async fn upgrade(
+    State(web): State<Web>,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    let expected = headers
+        .get("host")
+        .and_then(|v| v.to_str().ok())
+        .map(|host| format!("http://{host}"));
+    let origin = headers.get("origin").and_then(|v| v.to_str().ok());
+    if web.mode != TransportMode::WebSocket || origin != expected.as_deref() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(permit) = web.clients.clone().try_acquire_owned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    upgrade
+        .max_message_size(64)
+        .max_frame_size(64)
+        .on_upgrade(move |socket| async move {
+            let _permit = permit;
+            if let Err(error) = socket_loop(socket, web).await {
+                eprintln!("Cast viewer disconnected: {error}");
+            }
+        })
+}
+
+async fn send(socket: &mut WebSocket, packet: Arc<Vec<u8>>) -> Result<(), String> {
+    tokio::time::timeout(
+        Duration::from_millis(100),
+        socket.send(Message::Binary(packet.as_ref().clone().into())),
+    )
+    .await
+    .map_err(|_| "Slow viewer send timeout")?
+    .map_err(|error| error.to_string())
+}
+
+async fn socket_loop(mut socket: WebSocket, mut web: Web) -> Result<(), String> {
+    let mut video_pending = None;
+    let mut audio_pending = None;
+    loop {
+        tokio::select! {
+            message = socket.recv() => match message {
+                Some(Ok(Message::Text(text))) if text == "v" => video_pending = None,
+                Some(Ok(Message::Text(text))) if text == "a" => audio_pending = None,
+                Some(Ok(Message::Close(_))) | None => return Ok(()),
+                Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => {}
+                Some(Ok(_)) => return Err("Invalid view-only protocol message".into()),
+                Some(Err(error)) => return Err(error.to_string()),
+            },
+            result = web.video.changed(), if video_pending.is_none() => {
+                if result.is_err() { return Ok(()); }
+                let packet = web.video.borrow_and_update().clone();
+                if fresh(&packet, 100) { send(&mut socket, packet).await?; video_pending = Some(Instant::now()); }
+            },
+            result = web.audio.changed(), if audio_pending.is_none() => {
+                if result.is_err() { return Ok(()); }
+                let packet = web.audio.borrow_and_update().clone();
+                if fresh(&packet, 100) { send(&mut socket, packet).await?; audio_pending = Some(Instant::now()); }
+            },
+            _ = tokio::time::sleep(Duration::from_millis(20)) => {
+                if video_pending.into_iter().chain(audio_pending).any(|start: Instant| start.elapsed() > DEADLINE) {
+                    return Err("Viewer acknowledgement timeout; stale stream dropped".into());
+                }
+            }
+        }
+    }
+}
+
+fn fresh(packet: &[u8], age_limit: u64) -> bool {
+    packet.get(1..9).is_some_and(|bytes| {
+        super::timestamp().saturating_sub(u64::from_le_bytes(bytes.try_into().unwrap())) <= age_limit
+    })
+}
+
+#[cfg(feature = "cast-webrtc")]
+async fn offer(
+    State(web): State<Web>,
+    Json(offer): Json<webrtc::peer_connection::sdp::session_description::RTCSessionDescription>,
+) -> Response {
+    let Some(rtc) = web.rtc else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match rtc.offer(offer).await {
+        Ok(answer) => Json(answer).into_response(),
+        Err(error) => {
+            eprintln!("WebRTC signaling failed: {error}");
+            (StatusCode::BAD_REQUEST, error).into_response()
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+            use crate::web_cast::config::NetworkMode;
+            use crate::web_cast::Session;
+            use futures_util::{SinkExt, StreamExt};
+            use std::io::{Read, Write};
+            use std::net::{Ipv4Addr, TcpStream};
+            use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message as ClientMessage};
+
+            fn config(mode: TransportMode, port: u16) -> Config {
+                Config { transport: mode, network: NetworkMode::Lan, bind: Ipv4Addr::LOCALHOST,
+                    advertised: Some(Ipv4Addr::LOCALHOST), port, udp_port: 18901, width: 320, fps: 60 }
+            }
+
+            fn frame(capture: &Capture, color: u32) {
+                capture.video.push(Video {
+                    frame: crate::emulation::libretro::Frame { pixels: color.to_ne_bytes().repeat(320 * 240),
+                        width: 320, height: 240, pitch: 1280, format: 1 },
+                    timestamp: super::super::timestamp(),
+                });
+            }
+
+            #[test]
+            fn embedded_http_and_session_stop_release_the_port() {
+                let capture = Arc::new(Capture::default());
+                let mut session = Session::start(config(TransportMode::WebSocket, 0), capture.clone()).unwrap();
+                let url = session.status().unwrap().addresses[0].clone();
+                let address = url.trim_start_matches("http://").trim_end_matches('/');
+                let mut client = TcpStream::connect(address).unwrap();
+                client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                client.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
+                let mut response = String::new();
+                client.read_to_string(&mut response).unwrap();
+                assert!(response.starts_with("HTTP/1.1 200"));
+                assert!(response.contains("Enable audio"));
+                assert!(!response.contains("https://"));
+                capture.audio.push(Pcm { samples: vec![0; 1470], rate: 44100, timestamp: super::super::timestamp() });
+                frame(&capture, 0xff0000);
+                let start = Instant::now();
+                session.stop().unwrap();
+                assert!(start.elapsed() < Duration::from_secs(2));
+                assert!(!capture.active.load(Ordering::Acquire));
+                assert!(capture.audio.pop().is_none());
+                assert!(capture.video.pop().is_none());
+                assert!(TcpStream::connect(address).is_err());
+            }
+
+            #[test]
+            fn slow_websocket_viewer_is_disconnected_instead_of_buffering_frames() {
+                let capture = Arc::new(Capture::default());
+                let mut session = Session::start(config(TransportMode::WebSocket, 0), capture.clone()).unwrap();
+                let url = session.status().unwrap().addresses[0].clone();
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                runtime.block_on(async {
+                    let ws_url = url.replacen("http://", "ws://", 1) + "ws";
+                    let mut request = ws_url.clone().into_client_request().unwrap();
+                    request.headers_mut().insert("Origin", url.trim_end_matches('/').parse().unwrap());
+                    let (mut client, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+                    frame(&capture, 0xff0000);
+                    let first = tokio::time::timeout(Duration::from_secs(2), client.next()).await.unwrap().unwrap().unwrap();
+                    assert!(matches!(first, ClientMessage::Binary(ref packet) if packet[0] == 1 && packet[9..11] == [0xff, 0xd8]));
+                    client.send(ClientMessage::Text("v".into())).await.unwrap();
+                    frame(&capture, 0x00ff00);
+                    let second = tokio::time::timeout(Duration::from_secs(2), client.next()).await.unwrap().unwrap().unwrap();
+                    assert!(matches!(second, ClientMessage::Binary(_)));
+                    let start = Instant::now();
+                    for color in 0..20 {
+                        frame(&capture, color);
+                    }
+                    let response = tokio::time::timeout(Duration::from_secs(1), client.next()).await.unwrap();
+                    assert!(!matches!(response, Some(Ok(ClientMessage::Binary(_)))));
+                    assert!(start.elapsed() < Duration::from_secs(1));
+                    assert!(capture.video.dropped() > 0);
+                    let mut foreign = ws_url.into_client_request().unwrap();
+                    foreign.headers_mut().insert("Origin", "http://untrusted.invalid".parse().unwrap());
+                    assert!(tokio_tungstenite::connect_async(foreign).await.is_err());
+                });
+                session.stop().unwrap();
+            }
+
+            #[test]
+            #[ignore = "30-second live embedded viewer for manual browser validation on TCP 18900"]
+            fn browser_websocket_preview() {
+                browser_preview(TransportMode::WebSocket);
+            }
+
+            #[cfg(feature = "cast-webrtc")]
+            #[test]
+            #[ignore = "30-second live WebRTC viewer; requires TCP 18900 and UDP 18901 publication"]
+            fn browser_webrtc_preview() {
+                browser_preview(TransportMode::WebRtc);
+            }
+
+            fn browser_preview(mode: TransportMode) {
+                let mut config = Config::from_env(mode, NetworkMode::Lan).unwrap();
+                config.width = 320;
+                let capture = Arc::new(Capture::default());
+                let mut session = Session::start(config, capture.clone()).unwrap();
+                let start = Instant::now();
+                while start.elapsed() < Duration::from_secs(30) {
+                    frame(&capture, if (start.elapsed().as_millis() / 500) % 2 == 0 { 0xff0000 } else { 0x00ff00 });
+                    capture.audio.push(Pcm { samples: (0..1470).map(|i| ((i / 2) as f64 / 44100.0 * 440.0 * std::f64::consts::TAU).sin().mul_add(1000.0, 0.0) as i16).collect(),
+                        rate: 44100, timestamp: super::super::timestamp() });
+                    std::thread::sleep(Duration::from_millis(16));
+                }
+                assert!(session.status().unwrap().error.is_none());
+                session.stop().unwrap();
+            }
+        }
+    }
+}
