@@ -124,6 +124,12 @@ class ConfigurationTests(unittest.TestCase):
         args = workflow.workflow.cast_args(generic, {})
         self.assertIn("127.0.0.1:19002:19002/tcp", args)
         self.assertFalse(any("/udp" in arg for arg in args))
+        self.assertIn("FLIPPER_CAST_PORT=19002", args)
+        generic["cast"]["environment_prefix"] = "OTHER_APP_CAST"
+        self.assertIn("OTHER_APP_CAST_PORT=19002", workflow.workflow.cast_args(generic, {}))
+        generic["cast"]["environment_prefix"] = "invalid-prefix"
+        with self.assertRaises(ValueError):
+            workflow.workflow.cast_args(generic, {})
 
     def test_cast_rejects_invalid_overrides_even_when_disabled(self):
         config = workflow.workflow.load_config()

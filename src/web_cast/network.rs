@@ -38,18 +38,29 @@ impl Network {
             connection: Some(connection.clone()),
         };
         let result = nmcli(&[
-            "--wait",
-            "15",
-            "device",
+            "connection",
+            "add",
+            "type",
             "wifi",
-            "hotspot",
             "ifname",
             &interface,
             "con-name",
             &connection,
             "ssid",
             &ssid,
-            "password",
+            "connection.autoconnect",
+            "no",
+            "802-11-wireless.mode",
+            "ap",
+            "ipv4.method",
+            "shared",
+            "ipv6.method",
+            "disabled",
+            "802-11-wireless-security.key-mgmt",
+            "wpa-psk",
+            "802-11-wireless-security.proto",
+            "rsn",
+            "802-11-wireless-security.psk",
             &password,
         ]);
         if let Err(error) = result {
@@ -58,13 +69,15 @@ impl Network {
             }
             return Err(error);
         }
-        // NetworkManager hotspot profiles otherwise persist and may auto-activate later.
         nmcli(&[
+            "--wait",
+            "15",
             "connection",
-            "modify",
+            "up",
+            "id",
             &connection,
-            "connection.autoconnect",
-            "no",
+            "ifname",
+            &interface,
         ])?;
         Ok(network)
     }

@@ -24,6 +24,7 @@ port = 18899
 
 [cast]
 enabled = false
+environment_prefix = "PS1_CAST"
 bind = "127.0.0.1"
 http_port = 18900
 # Optional UDP mapping, needed only for a cast-webrtc build.

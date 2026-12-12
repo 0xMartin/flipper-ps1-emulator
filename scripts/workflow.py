@@ -117,6 +117,9 @@ def cast_args(config, environment=None):
     cast = config.get("cast", {})
     if not isinstance(cast, dict) or type(cast.get("enabled", False)) is not bool:
         raise ValueError("cast.enabled must be a boolean")
+    prefix = cast.get("environment_prefix", "FLIPPER_CAST")
+    if not isinstance(prefix, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", prefix):
+        raise ValueError("cast.environment_prefix must be an uppercase environment prefix")
     enabled = cast.get("enabled", False)
     if "FLIPPER_CAST_ENABLED" in environment:
         value = environment["FLIPPER_CAST_ENABLED"]
@@ -154,12 +157,12 @@ def cast_args(config, environment=None):
     if not enabled:
         return []
     args = ["-p", f"{bind}:{ports['http_port']}:{ports['http_port']}/tcp",
-            "-e", f"PS1_CAST_PORT={ports['http_port']}", "-e", "PS1_CAST_BIND=0.0.0.0"]
+            "-e", f"{prefix}_PORT={ports['http_port']}", "-e", f"{prefix}_BIND=0.0.0.0"]
     if "udp_port" in ports:
         args += ["-p", f"{bind}:{ports['udp_port']}:{ports['udp_port']}/udp",
-                 "-e", f"PS1_CAST_UDP_PORT={ports['udp_port']}"]
+                 "-e", f"{prefix}_UDP_PORT={ports['udp_port']}"]
     if advertised is not None:
-        args += ["-e", f"PS1_CAST_ADVERTISE_IP={advertised}"]
+        args += ["-e", f"{prefix}_ADVERTISE_IP={advertised}"]
     return args
 
 

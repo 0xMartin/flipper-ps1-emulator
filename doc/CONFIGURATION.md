@@ -109,6 +109,7 @@ without it retain the existing behavior.
 | Key | Default / purpose |
 | --- | --- |
 | `enabled` | `false`; no cast ports are published. |
+| `environment_prefix` | Generic default `FLIPPER_CAST`; this project sets `PS1_CAST` for the app's runtime variable names. |
 | `bind` | `127.0.0.1`; host publish address, distinct from the container bind. |
 | `http_port` | `18900`; same TCP port inside/outside the container. |
 | `udp_port` | Omitted; optionally publish the same UDP port inside/outside. |
