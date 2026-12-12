@@ -81,13 +81,27 @@ confirmation.
 Open a game's page and select **Play on Remote Screen**. The setup page keeps
 **Continue** and **Start New Session** with their normal save semantics, followed
 by **Transport: WebSocket / WebRTC** and **Network: LAN / Host AP**. Change selectors
-with left/right or OK. Defaults are WebSocket and LAN.
+with left/right or OK. Defaults are WebSocket, LAN, and Native resolution.
+
+The **Resolution** row selects **Native** (unchanged core rendering, stream
+width limited to 640) or **2x Enhanced** (PCSX ReARMed NEON's actual doubled
+internal rendering, stream width limited to 1280). A typical 320x240 game
+renders at 640x480 with enhancement; this is not an artificial 1080p upscale.
+It improves 3D edges, but does not recreate higher-resolution textures or 2D
+artwork, and some high-resolution PS1 video modes are not enhanced.
+Enhancement costs CPU and bandwidth; use Native if the game cannot maintain
+its frame rate. A core without this option reports an error: select Native.
+An explicit `PS1_CAST_WIDTH` overrides the preset's stream width limit.
 
 Start the game, then open the displayed `http://IP:port/` on a TV or browser
 on the same network. The viewer is embedded in the app; no CDN, internet
 connection, STUN server, or TURN server is required. It cannot send controller
 input or stop the game. **Enable audio** requires a browser gesture; **Full
 screen** also requires browser support and a gesture.
+The viewer fills the screen; its information and audio/full-screen controls
+appear when the pointer enters the bottom edge and hide when it leaves.
+Tab also reveals controls for keyboard navigation; touch the bottom edge on
+touch-screen browsers.
 
 The device shows a two-row address/CPU/battery/power bar and the existing live
 PS1 controller illustration. CPU utilization comes from Linux `/proc/stat`;
@@ -96,16 +110,16 @@ interface (the same system source used by FlipCTL). Missing measurements show
 `N/A`, particularly in Docker. Power is battery electrical flow magnitude, not
 a measurement of total wall-plug consumption.
 
-**Disconnect / Stop**, or **PTT + Back** on physical keys, stops casting only:
-local video and audio resume and the game keeps running. Ordinary **Back**
-still saves and exits. Game exit, window exit, and stream errors tear down the
+**Back** on the Flipper saves and exits the game and stops the stream, including
+when PTT is held. There is no on-screen stop button.
+Game exit, window exit, and stream errors tear down the
 server and any owned hotspot. Closing a browser does not stop the game or
 server; reconnecting is supported. NetworkManager cleanup failures are reported.
 
 ### Transport and latency
 
 - **WebSocket** works on most modern TV browsers. It sends full-color JPEG
-  frames to canvas and stereo PCM to Web Audio. Raw video has one replaceable
+  frames (quality 90) to canvas and stereo PCM to Web Audio. Raw video has one replaceable
   slot; audio has four bounded slots. Viewers acknowledge video/audio
   separately, with at most one unacknowledged message of each kind.
   Slow sends expire at 100 ms; missing acknowledgements disconnect at 250 ms.
@@ -117,6 +131,9 @@ server; reconnecting is supported. NetworkManager cleanup failures are reported.
   Opus packets, and UDP/RTP with host-only IPv4 ICE. One fixed UDP port is
   shared by up to four viewers. It avoids TCP head-of-line blocking but still
   has browser decoder/jitter buffers and software-encoding costs.
+  Video targets 2 Mbit/s for width limits up to 640, or 8 Mbit/s for larger
+  limits such as the enhanced preset. Both modes still drop stale frames
+  rather than accumulating a playback buffer.
   Supported browsers receive minimum-delay playout hints; PCM drops advance the
   RTP audio clock instead of compressing its timeline or replaying stale sound.
   Unsupported builds report an error rather than silently switching transport.

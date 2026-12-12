@@ -95,7 +95,7 @@ Casting starts only from the game's remote-screen setup page.
 | `PS1_CAST_PORT` | `18900`; HTTP viewer, WebSocket, and WebRTC signaling TCP port. |
 | `PS1_CAST_UDP_PORT` | `18901`; single WebRTC ICE/RTP/RTCP UDP mux port. |
 | `PS1_CAST_ADVERTISE_IP` | Optional reachable unicast IPv4; overrides discovered viewer addresses and WebRTC host candidates. |
-| `PS1_CAST_WIDTH` | `640`; maximum scaled width, 160–1280, rounded to even pixels. No upscaling except tiny codec geometry. |
+| `PS1_CAST_WIDTH` | Overrides the Resolution preset's maximum stream width (Native: 640; 2x Enhanced: 1280), 160–1280, rounded to even pixels. No artificial upscaling except tiny codec geometry. |
 | `PS1_CAST_FPS` | `60`; encoding target, 1–60 FPS, independent of emulation timing. |
 | `PS1_CAST_AP_INTERFACE` | Required for Host AP, e.g. `wlan0`. |
 | `PS1_CAST_AP_SSID` | Required Host AP network name. |
@@ -103,6 +103,12 @@ Casting starts only from the game's remote-screen setup page.
 
 Remote output stays full-color and preserves source frame aspect ratio;
 per-game grayscale tuning continues to affect only the local screen.
+The enhanced preset requests `pcsx_rearmed_neon_enhancement_enable=enabled`
+before core initialization, only for remote launches. Unsupported core options
+fail visibly instead of silently presenting upscaled native rendering.
+WebSocket JPEG quality is 90; WebRTC video targets 2 Mbit/s for width limits
+up to 640 and 8 Mbit/s for larger limits. Larger frames require more CPU and
+LAN bandwidth; capture and network queues remain bounded.
 Invalid settings fail visibly. No external ICE servers or remote input are enabled.
 The viewer is unauthenticated and unencrypted over HTTP/WebSocket: use only a
 trusted local network. WebRTC media is DTLS-SRTP encrypted, but HTTP signaling
