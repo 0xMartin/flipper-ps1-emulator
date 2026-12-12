@@ -108,7 +108,7 @@ test('WebRTC buffer, decode and loss use recent deltas rather than lifetime aver
   const video = { id: 'video', type: 'inbound-rtp', kind: 'video', framesPerSecond: 30,
     jitterBufferDelay: 20, jitterBufferEmittedCount: 200, jitterBufferMinimumDelay: 10,
     jitterBufferTargetDelay: 20, totalDecodeTime: 1, framesDecoded: 200,
-    packetsReceived: 1000, packetsLost: 10 };
+    packetsReceived: 1000, packetsLost: 100 };
   const report = item => new Map([
     ['video', item],
     ['transport', { type: 'transport', selectedCandidatePairId: 'active' }],
@@ -118,7 +118,7 @@ test('WebRTC buffer, decode and loss use recent deltas rather than lifetime aver
   assert.match(player.rtc(report(video)), /buffer n\/a/);
   const text = player.rtc(report({ ...video, jitterBufferDelay: 60, jitterBufferEmittedCount: 300,
     jitterBufferMinimumDelay: 14, jitterBufferTargetDelay: 50, totalDecodeTime: 1.2,
-    framesDecoded: 300, packetsReceived: 1099, packetsLost: 11 }));
+    framesDecoded: 300, packetsReceived: 1099, packetsLost: 101 }));
   assert.match(text, /buffer 400 ms/);
   assert.match(text, /min 40 ms, target 300 ms/);
   assert.match(text, /RTT 15 ms/);

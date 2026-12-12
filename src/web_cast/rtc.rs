@@ -309,6 +309,8 @@ impl Encoder {
         })
     }
 
+    /// Writes `bytes` on `track`, accounting for `duration` and `dropped` packets,
+    /// with negotiated video playout hints.
     fn write(
         &self,
         track: &TrackLocalStaticSample,
