@@ -40,6 +40,10 @@ pub(super) fn launch_selected(
         Ok(_) => {}
     }
     let capture = if state.launch_remote {
+        if state.cast_cleanup.is_some() {
+            set_notice(window, state, "Previous cast is still disconnecting; try again shortly");
+            return;
+        }
         let config = match Config::from_env(state.cast_mode, state.network_mode) {
             Ok(config) => config,
             Err(error) => {
@@ -266,19 +270,35 @@ pub(super) fn return_to_menu(window: &GameWindow, state: &mut State, notice: &st
 
 /// Stops casting only, restoring the latest local video and audio without exiting the game.
 pub(super) fn disconnect_cast(window: &GameWindow, state: &mut State) {
-    if let Some(mut cast) = state.cast.take() {
-        if let Err(error) = cast.stop() {
-            eprintln!("Remote Screen: {error}");
-            window.set_cast_error(format!("Cast teardown failed: {error}").into());
-        }
-    }
+    window.set_showing_remote_screen(false);
     state.controller_buttons = None;
     state.cast_ptt = false;
-    window.set_showing_remote_screen(false);
+    if let Some(mut cast) = state.cast.take() {
+        cast.capture.stop();
+        match std::thread::Builder::new().name("cast-teardown".into()).spawn(move || cast.stop()) {
+            Ok(cleanup) => state.cast_cleanup = Some(cleanup),
+            Err(error) => {
+                eprintln!("Cannot start Remote Screen teardown: {error}");
+                window.set_cast_error(format!("Cast teardown failed: {error}").into());
+            }
+        }
+    }
 }
 
 /// Updates the live companion view using the same controller renderer as Test layout.
 fn poll_cast(window: &GameWindow, state: &mut State) {
+    if state.cast_cleanup.as_ref().is_some_and(|cleanup| cleanup.is_finished()) {
+        let result = state.cast_cleanup.take().unwrap().join()
+            .map_err(|_| "Cast teardown thread panicked".to_string()).and_then(|result| result);
+        if let Err(error) = result {
+            eprintln!("Remote Screen teardown: {error}");
+            if state.game.is_some() {
+                window.set_cast_error(format!("Cast teardown failed: {error}").into());
+            } else {
+                set_notice(window, state, format!("Cast teardown failed: {error}"));
+            }
+        }
+    }
     let Some(cast) = state.cast.as_ref() else {
         return;
     };

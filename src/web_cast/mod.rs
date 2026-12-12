@@ -62,6 +62,8 @@ pub struct Status {
     pub addresses: Vec<String>,
     pub telemetry: String,
     pub error: Option<String>,
+    pub dropped_video: u64,
+    pub dropped_audio: u64,
 }
 
 /// Media encoder interface shared by both network transports.
@@ -119,6 +121,7 @@ impl Session {
                 .collect(),
             telemetry: telemetry::format_values(None, None, None),
             error: None,
+            ..Default::default()
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let worker_capture = capture.clone();

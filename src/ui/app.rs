@@ -85,6 +85,7 @@ struct State {
     network_mode: NetworkMode,
     launch_remote: bool,
     cast: Option<Session>,
+    cast_cleanup: Option<std::thread::JoinHandle<Result<(), String>>>,
     controller_buttons: Option<u16>,
     cast_ptt: bool,
 }
@@ -131,6 +132,7 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         network_mode: NetworkMode::default(),
         launch_remote: false,
         cast: None,
+        cast_cleanup: None,
         controller_buttons: None,
         cast_ptt: false,
     }));
@@ -141,6 +143,19 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     window.on_disconnect_cast(move || {
         if let Some(window) = cast_window.upgrade() {
             session::disconnect_cast(&window, &mut cast_state.borrow_mut());
+        }
+
+        impl Drop for State {
+            /// Waits for owned cast teardown before the application process exits.
+            fn drop(&mut self) {
+                if let Some(cleanup) = self.cast_cleanup.take() {
+                    match cleanup.join() {
+                        Ok(Ok(())) => {}
+                        Ok(Err(error)) => eprintln!("Remote Screen teardown: {error}"),
+                        Err(_) => eprintln!("Remote Screen teardown thread panicked"),
+                    }
+                }
+            }
         }
     });
 

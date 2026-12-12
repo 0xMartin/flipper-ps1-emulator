@@ -89,6 +89,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         network_mode: NetworkMode::default(),
         launch_remote: false,
         cast: None,
+        cast_cleanup: None,
         controller_buttons: None,
         cast_ptt: false,
     };
@@ -208,9 +209,17 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     window.set_cast_telemetry("CPU 23%  Bat 77%  2.5 W".into());
     window.set_controller(crate::ui::controller::render(1).unwrap());
     render_window(&platform_window);
+    let capture = std::sync::Arc::new(crate::web_cast::Capture::default());
+    let mut cast_config = crate::web_cast::config::Config::from_env(TransportMode::WebSocket, NetworkMode::Lan).unwrap();
+    cast_config.bind = std::net::Ipv4Addr::LOCALHOST;
+    cast_config.advertised = Some(std::net::Ipv4Addr::LOCALHOST);
+    cast_config.port = 0;
+    state.cast = Some(Session::start(cast_config, capture.clone()).unwrap());
     super::session::disconnect_cast(&window, &mut state);
     assert!(!window.get_showing_remote_screen());
     assert!(window.get_showing_game());
+    assert!(!capture.active.load(std::sync::atomic::Ordering::Acquire));
+    state.cast_cleanup.take().unwrap().join().unwrap().unwrap();
     refresh_menu(&window, &mut state);
 
     let game_path = state.games[0].path.clone();

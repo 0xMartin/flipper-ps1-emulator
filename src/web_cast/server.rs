@@ -210,16 +210,17 @@ fn encode_loop(
             }
             next_frame = Instant::now() + interval;
         }
-        while let Some(audio) = capture.audio.pop() {
+        if let Some(audio) = capture.audio.pop() {
             if super::timestamp().saturating_sub(audio.timestamp) <= 100 {
                 transport.audio(audio)?;
             }
         }
         if Instant::now() >= next_telemetry {
-            status
-                .lock()
-                .map_err(|_| "Cast telemetry state is poisoned")?
-                .telemetry = telemetry.sample();
+            let measurements = telemetry.sample();
+            let mut status = status.lock().map_err(|_| "Cast telemetry state is poisoned")?;
+            status.telemetry = measurements;
+            status.dropped_video = capture.video.dropped();
+            status.dropped_audio = capture.audio.dropped();
             next_telemetry = Instant::now() + Duration::from_secs(1);
         }
         std::thread::sleep(Duration::from_millis(2));
@@ -227,17 +228,18 @@ fn encode_loop(
     Ok(())
 }
 
-async fn info(State(web): State<Web>) -> Json<serde_json::Value> {
-    let addresses = match web.status.lock() {
-        Ok(status) => status.addresses.clone(),
+async fn info(State(web): State<Web>) -> Result<Json<serde_json::Value>, StatusCode> {
+    let status = match web.status.lock() {
+        Ok(status) => status.clone(),
         Err(_) => {
             eprintln!("Cast status state is poisoned");
-            Vec::new()
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
-    Json(
-        serde_json::json!({ "mode": web.mode.label(), "time": super::timestamp(), "addresses": addresses }),
-    )
+    Ok(Json(
+        serde_json::json!({ "mode": web.mode.label(), "time": super::timestamp(), "addresses": status.addresses,
+            "dropped_video": status.dropped_video, "dropped_audio": status.dropped_audio }),
+    ))
 }
 
 async fn upgrade(
@@ -441,14 +443,14 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "30-second live embedded viewer for manual browser validation on TCP 18900"]
+    #[ignore = "120-second live embedded viewer for manual browser validation on TCP 18900"]
     fn browser_websocket_preview() {
         browser_preview(TransportMode::WebSocket);
     }
 
     #[cfg(feature = "cast-webrtc")]
     #[test]
-    #[ignore = "30-second live WebRTC viewer; requires TCP 18900 and UDP 18901 publication"]
+    #[ignore = "120-second live WebRTC viewer; requires TCP 18900 and UDP 18901 publication"]
     fn browser_webrtc_preview() {
         browser_preview(TransportMode::WebRtc);
     }
@@ -459,7 +461,7 @@ mod tests {
         let capture = Arc::new(Capture::default());
         let mut session = Session::start(config, capture.clone()).unwrap();
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(30) {
+        while start.elapsed() < Duration::from_secs(120) {
             frame(
                 &capture,
                 if (start.elapsed().as_millis() / 500) % 2 == 0 {
