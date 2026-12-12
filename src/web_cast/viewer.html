@@ -14,10 +14,10 @@ footer{position:absolute;left:0;right:0;bottom:0;display:flex;gap:1em;align-item
 #controls:hover footer,#controls:focus-within footer{transform:translateY(0);opacity:1;pointer-events:auto}
 button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em;flex:0 0 auto}
 #audio{width:9em;box-sizing:border-box;white-space:nowrap}
-#status{flex:1 1 20em;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+#status{flex:1 1 100%;min-width:0;height:2.8em;white-space:normal;overflow:auto;line-height:1.4}
 </style>
 <main><div id="screen"><canvas id="canvas"></canvas><video id="video" autoplay playsinline muted></video></div>
-<div id="controls" tabindex="0" aria-label="Playback controls"><footer><button id="audio">Enable audio</button><button id="full">Full screen</button><span id="status">Connecting…</span></footer></div></main>
+<div id="controls" tabindex="0" aria-label="Playback controls"><footer><button id="audio">Enable audio</button><button id="full">Full screen</button><span id="status" tabindex="0">Connecting…</span></footer></div></main>
 <script>
 'use strict';
 const statusEl=document.getElementById('status'),canvas=document.getElementById('canvas');

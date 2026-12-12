@@ -186,8 +186,10 @@ average jitter-buffer delay over the last approximately two seconds,
 **not** true end-to-end latency. Its minimum/target values, selected-connection
 RTT, network jitter, recent packet loss, decode time, and negotiated RTP / JS
 hint support help distinguish network stalls from receiver buffering.
-Unsupported statistics are shown as `n/a`, not zero. Hover the status text to
-read the full report if it is truncated.
+Unsupported statistics are shown as `n/a`, not zero. Diagnostics occupy a fixed
+two-line area below the buttons, so updates do not move the controls. On narrow
+screens, scroll this area (or focus it and use the arrow keys) to read the rest;
+hovering also shows the full report.
 
 After updating the app, **reload the TV/browser page too**. Automatic WebSocket
 or WebRTC reconnection does not replace the JavaScript in an already-open page.
