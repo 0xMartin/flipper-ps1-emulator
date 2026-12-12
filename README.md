@@ -43,10 +43,10 @@ app and launches a local FlipCTL preview in Docker.
 
 ## Documentation
 
+- __[Installing games, controls, and saves](doc/USAGE.md)__
 - [Building the app and using the launcher](doc/BUILDING.md)
 - [Docker emulator and preview](doc/DOCKER.md)
 - [Build and OS configuration](doc/CONFIGURATION.md)
-- [Installing games, controls, and saves](doc/USAGE.md)
 - [Troubleshooting](doc/TROUBLESHOOTING.md)
 
 ## Contributing
@@ -55,6 +55,12 @@ Pull requests are welcome. Please read the [contribution guide](CONTRIBUTE.md)
 before submitting changes.
 
 ## License
+
+> [!NOTE]
+> This repository contains only the Flipper PS1 application and its frontend
+> for the PCSX-ReARMed core. The core itself, PlayStation BIOS files, and
+> games are not included; obtain them separately and ensure you have the
+> necessary rights to use them.
 
 Released under the [MIT License](LICENSE).
 

@@ -24,6 +24,13 @@ For the Docker preview, the default host locations are the repository's
 `saves/flipper-ps1/`. See [configuration](CONFIGURATION.md) for path
 overrides.
 
+> [!TIP]
+> Run `./scripts/build.sh --emulator` to build and start the Docker preview.
+> The workflow automatically mounts the repository's `roms/` and `system/`
+> directories, plus `saves/flipper-ps1/`, into the emulated Flipper OS. It
+> also mounts the configured PS1 core from `build/cores/`; no manual copying
+> into the container is needed.
+
 ## Selecting and starting a game
 
 Use the D-pad to select a game, then **OK** or **Run** to open its game page.
