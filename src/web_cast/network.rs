@@ -142,4 +142,13 @@ mod tests {
         }
         assert!(usable(Ipv4Addr::new(192, 168, 1, 2)));
     }
+
+    #[test]
+    fn host_ap_does_not_escalate_privileges_in_preview() {
+        if !cfg!(target_os = "linux") || std::path::Path::new("/.dockerenv").exists() {
+            let config = Config::from_env(super::super::config::TransportMode::WebSocket, NetworkMode::HostAp).unwrap();
+            let error = Network::start(&config).err().unwrap();
+            assert!(error.contains("unavailable in Docker/preview"));
+        }
+    }
 }

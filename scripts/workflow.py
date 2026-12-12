@@ -124,6 +124,8 @@ def cast_args(config, environment=None):
             raise ValueError("FLIPPER_CAST_ENABLED must be 0 or 1")
         enabled = value == "1"
     bind = environment.get("FLIPPER_CAST_BIND", cast.get("bind", "127.0.0.1"))
+    if not isinstance(bind, str):
+        raise ValueError("Cast bind must be an IPv4 address string")
     try:
         bind_ip = ipaddress.IPv4Address(bind)
     except ipaddress.AddressValueError as error:
@@ -141,6 +143,8 @@ def cast_args(config, environment=None):
         ports[key] = int(value)
     advertised = environment.get("FLIPPER_CAST_ADVERTISE_IP", cast.get("advertise_ip"))
     if advertised is not None:
+        if not isinstance(advertised, str):
+            raise ValueError("Cast advertised address must be an IPv4 address string")
         try:
             ip = ipaddress.IPv4Address(advertised)
         except ipaddress.AddressValueError as error:

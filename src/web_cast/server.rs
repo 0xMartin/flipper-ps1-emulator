@@ -358,6 +358,15 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "cast-webrtc"))]
+    #[test]
+    fn unsupported_webrtc_does_not_start_a_websocket_fallback() {
+        let capture = Arc::new(Capture::default());
+        let error = Session::start(config(TransportMode::WebRtc, 0), capture.clone()).err().unwrap();
+        assert!(error.contains("cast-webrtc"));
+        assert!(!capture.active.load(Ordering::Acquire));
+    }
+
     fn frame(capture: &Capture, color: u32) {
         capture.video.push(Video {
             frame: crate::emulation::libretro::Frame {

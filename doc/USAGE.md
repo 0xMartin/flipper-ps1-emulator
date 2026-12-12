@@ -141,6 +141,8 @@ connection is created, auto-connect is disabled, and that connection alone is
 deleted on teardown. Existing connection profiles are not deleted or edited,
 but activating a hotspot on a shared Wi-Fi radio can disconnect its LAN link.
 NetworkManager decides how to reactivate the previous connection afterward.
+Teardown runs off the UI thread so local gameplay resumes immediately; another
+remote launch is held until the previous server/hotspot has finished stopping.
 
 Host AP is explicitly unavailable in Docker or non-Linux previews; the app
 does not request elevated privileges or silently fall back to LAN.
