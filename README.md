@@ -20,6 +20,10 @@ BIOS files, and games are supplied separately and are not included.
   <img src="doc/img/menu_and_game.png" alt="Flipper PS1 game library and in-game display" width="800">
 </p>
 
+> [!WARNING]
+> The application has only been tested in the Docker-based preview so far.
+> It has not yet been tested on a physical Flipper One device.
+
 See the [Flipper PS1 video test](https://youtu.be/SJkbUnuZO4I) for a short
 demonstration.
 
