@@ -63,6 +63,18 @@ static mut INPUT: Option<InputState> = None;
 static mut RUN_COUNT: u32 = 0;
 static mut SRAM: [u8; 4] = [0; 4];
 static mut ENHANCED: bool = false;
+static mut AUTO_SHUTDOWN_AT: u32 = 1;
+
+/// Reads the active resolution option from the frontend.
+unsafe fn enhanced_resolution() -> bool {
+    let mut resolution = Variable {
+        key: c"pcsx_rearmed_neon_enhancement_enable".as_ptr(),
+        value: ptr::null(),
+    };
+    ENV.unwrap()(15, (&mut resolution as *mut Variable).cast())
+        && !resolution.value.is_null()
+        && CStr::from_ptr(resolution.value).to_bytes() == b"enabled"
+}
 
 #[no_mangle]
 /// Reports the libretro API major version implemented by this mock.
@@ -131,13 +143,8 @@ pub unsafe extern "C" fn retro_init() {
         },
     ];
     ENV.unwrap()(16, vars.as_ptr().cast_mut().cast());
-    let mut resolution = Variable {
-        key: c"pcsx_rearmed_neon_enhancement_enable".as_ptr(),
-        value: ptr::null(),
-    };
-    ENHANCED = ENV.unwrap()(15, (&mut resolution as *mut Variable).cast())
-        && !resolution.value.is_null()
-        && CStr::from_ptr(resolution.value).to_bytes() == b"enabled";
+    ENHANCED = enhanced_resolution();
+    AUTO_SHUTDOWN_AT = if ENHANCED { 2 } else { 1 };
     AUDIO.unwrap()(10, 20);
 }
 #[no_mangle]
@@ -216,6 +223,10 @@ pub extern "C" fn retro_unload_game() {}
 #[no_mangle]
 /// Polls input and publishes one mock video frame and audio batch.
 pub unsafe extern "C" fn retro_run() {
+    let mut updated = false;
+    if ENV.unwrap()(17, (&mut updated as *mut bool).cast()) && updated {
+        ENHANCED = enhanced_resolution();
+    }
     POLL.unwrap()();
     let input = INPUT.unwrap()(0, 1, 0, 0);
     let foreign = INPUT.unwrap()(1, 1, 0, 0);
@@ -232,7 +243,7 @@ pub unsafe extern "C" fn retro_run() {
     VIDEO.unwrap()(pixels.as_ptr().cast(), width, width, width as usize * 4);
     let samples = [RUN_COUNT as i16, SRAM[0] as i16 + input + foreign];
     BATCH.unwrap()(samples.as_ptr(), 1);
-    if std::env::var_os("MOCK_KEEP_RUNNING").is_none() {
+    if std::env::var_os("MOCK_KEEP_RUNNING").is_none() && RUN_COUNT >= AUTO_SHUTDOWN_AT {
         ENV.unwrap()(7, ptr::null_mut());
     }
 }

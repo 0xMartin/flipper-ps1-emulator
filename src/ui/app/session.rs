@@ -271,13 +271,18 @@ pub(super) fn poll_game(window: &GameWindow, state: &Rc<RefCell<State>>) {
     }
 }
 
-/// Releases the active game and restores its detail page with an optional notice.
+/// Releases the game and restores its launch menu with an optional notice.
 pub(super) fn return_to_menu(window: &GameWindow, state: &mut State, notice: &str) {
     disconnect_cast(window, state);
     state.game.take();
     state.phase = Phase::Running;
     state.close_after_save = false;
-    state.page = Page::Detail;
+    state.page = if state.launch_remote {
+        state.menu_selected = 0;
+        Page::RemoteScreen
+    } else {
+        Page::Detail
+    };
     state.launch_remote = false;
     state.notice = (!notice.is_empty()).then(|| notice.to_owned());
     refresh_menu(window, state);

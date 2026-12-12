@@ -206,7 +206,17 @@ fn run(
     let mut frame_time = Duration::from_secs_f64(1.0 / core.fps);
     let mut next = Instant::now();
     let mut sample_index = 0_u64;
+    let mut restore_remote_options = paths.capture.is_some() && !paths.core_options.is_empty();
     while !stop.load(Ordering::Acquire) {
+        if restore_remote_options
+            && paths
+                .capture
+                .as_ref()
+                .is_none_or(|capture| !capture.active.load(Ordering::Acquire))
+        {
+            core.restore_options()?;
+            restore_remote_options = false;
+        }
         let input = buttons
             .lock()
             .map_err(|_| "preview input state is poisoned")?

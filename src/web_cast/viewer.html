@@ -12,10 +12,12 @@ canvas{object-fit:contain}video{display:none}
 #controls{position:fixed;left:0;right:0;bottom:0;height:32px;z-index:1}
 footer{position:absolute;left:0;right:0;bottom:0;display:flex;gap:1em;align-items:center;padding:.6em;flex-wrap:wrap;background:rgba(8,8,8,.9);transform:translateY(100%);opacity:0;pointer-events:none;transition:transform .18s,opacity .18s}
 #controls:hover footer,#controls:focus-within footer{transform:translateY(0);opacity:1;pointer-events:auto}
-button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em}
+button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em;flex:0 0 auto}
+#audio{width:9em;box-sizing:border-box;white-space:nowrap}
+#status{flex:1 1 20em;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
 </style>
 <main><div id="screen"><canvas id="canvas"></canvas><video id="video" autoplay playsinline muted></video></div>
-<div id="controls" tabindex="0" aria-label="Playback controls"><footer><span id="status">Connecting…</span><button id="audio">Enable audio</button><button id="full">Full screen</button></footer></div></main>
+<div id="controls" tabindex="0" aria-label="Playback controls"><footer><button id="audio">Enable audio</button><button id="full">Full screen</button><span id="status">Connecting…</span></footer></div></main>
 <script>
 'use strict';
 const statusEl=document.getElementById('status'),canvas=document.getElementById('canvas');
@@ -30,12 +32,15 @@ document.addEventListener('touchstart',event=>{
 let socket,peer,audioContext,audioEnabled=false,offset=0,nextAudio=0,frames=0,lastFps=performance.now(),fps=0;
 let stopped=false,retry,sourceNodes=new Set();
 let rtcMode=false;
-function fail(error){statusEl.textContent=String(error.message||error);console.error(error)}
+function setStatus(text){statusEl.textContent=text;statusEl.title=text}
+function fail(error){setStatus(String(error.message||error));console.error(error)}
 function acknowledge(type){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(type)}
 function countFrame(age){
   frames++;const now=performance.now();
-  if(now-lastFps>=1000){fps=Math.round(frames*1000/(now-lastFps));frames=0;lastFps=now}
-  statusEl.textContent=`${fps} FPS · ${Math.max(0,Math.round(age))} ms capture age (estimate)`;
+  if(now-lastFps>=2000){
+    fps=Math.round(frames*1000/(now-lastFps));frames=0;lastFps=now;
+    setStatus(`${fps} FPS · ${Math.max(0,Math.round(age))} ms capture age (estimate)`);
+  }
 }
 function clearAudio(){for(const source of sourceNodes)source.stop();sourceNodes.clear();nextAudio=0}
 document.getElementById('audio').onclick=async()=>{
@@ -102,8 +107,9 @@ async function connect(){
     if(config.mode==='WebSocket'){
       video.style.display='none';canvas.style.display='block';
       socket=new WebSocket(`ws://${location.host}/ws`);socket.binaryType='arraybuffer';
+      socket.onopen=()=>{frames=0;lastFps=performance.now();setStatus('WebSocket: connected')};
       socket.onmessage=receive;socket.onerror=()=>fail(Error('WebSocket connection failed'));
-      socket.onclose=()=>{clearAudio();statusEl.textContent='Disconnected — reconnecting…';if(!stopped)retry=setTimeout(connect,1000)};
+      socket.onclose=()=>{clearAudio();setStatus('Disconnected — reconnecting…');if(!stopped)retry=setTimeout(connect,1000)};
     }else{
       if(!window.RTCPeerConnection)throw Error('This browser does not support WebRTC');
       canvas.style.display='none';video.style.display='block';
@@ -118,7 +124,7 @@ async function connect(){
         video.srcObject.addTrack(event.track);video.play().catch(fail);
       };
       peer.onconnectionstatechange=()=>{
-        statusEl.textContent=`WebRTC: ${peer.connectionState}`;
+        setStatus(`WebRTC: ${peer.connectionState}`);
         if(['failed','disconnected','closed'].includes(peer.connectionState)){
           const old=peer;peer=null;old.onconnectionstatechange=null;old.close();video.srcObject=null;
           if(!stopped)retry=setTimeout(connect,1000);
@@ -147,11 +153,11 @@ setInterval(async()=>{
     for(const report of stats.values()){
       if(report.type==='inbound-rtp'&&report.kind==='video'){
         const delay=report.jitterBufferEmittedCount?report.jitterBufferDelay/report.jitterBufferEmittedCount*1000:0;
-        statusEl.textContent=`${Math.round(report.framesPerSecond||0)} FPS · ${Math.round(delay)} ms jitter buffer (not end-to-end)`;
+        setStatus(`${Math.round(report.framesPerSecond||0)} FPS · ${Math.round(delay)} ms jitter buffer (not end-to-end)`);
       }
     }
   }catch(error){fail(error)}
-},1000);
+},2000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearAudio()});
 window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retry);if(socket)socket.close();if(peer)peer.close();clearAudio()});
 connect();

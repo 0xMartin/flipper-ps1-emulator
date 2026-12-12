@@ -92,6 +92,13 @@ artwork, and some high-resolution PS1 video modes are not enhanced.
 Enhancement costs CPU and bandwidth; use Native if the game cannot maintain
 its frame rate. A core without this option reports an error: select Native.
 An explicit `PS1_CAST_WIDTH` overrides the preset's stream width limit.
+Only Native and 2x are currently supported, not arbitrary 4x/8x rendering.
+Doubling both dimensions creates four times as many pixels. The NEON core
+renderer and bounded capture queues limit overhead, but video encoding is
+software-based and device performance must be measured rather than assumed.
+New local launches never apply the remote enhancement setting. If casting
+fails while the game continues locally, the worker restores core defaults
+before its next frame and notifies the core through libretro variable updates.
 
 Start the game, then open the displayed `http://IP:port/` on a TV or browser
 on the same network. The viewer is embedded in the app; no CDN, internet
@@ -102,6 +109,9 @@ The viewer fills the screen; its information and audio/full-screen controls
 appear when the pointer enters the bottom edge and hide when it leaves.
 Tab also reveals controls for keyboard navigation; touch the bottom edge on
 touch-screen browsers.
+Buttons come first and keep stable positions as the information changes.
+Regular FPS/latency information updates every two seconds; connection changes
+and errors are still reported immediately.
 
 The device shows a two-row address/CPU/battery/power bar and the existing live
 PS1 controller illustration. CPU utilization comes from Linux `/proc/stat`;
@@ -112,6 +122,8 @@ a measurement of total wall-plug consumption.
 
 **Back** on the Flipper saves and exits the game and stops the stream, including
 when PTT is held. There is no on-screen stop button.
+Remote-launched games return to the remote setup menu, retaining transport,
+network, and resolution choices; local launches return to the game entry menu.
 Game exit, window exit, and stream errors tear down the
 server and any owned hotspot. Closing a browser does not stop the game or
 server; reconnecting is supported. NetworkManager cleanup failures are reported.
@@ -137,6 +149,19 @@ server; reconnecting is supported. NetworkManager cleanup failures are reported.
   Supported browsers receive minimum-delay playout hints; PCM drops advance the
   RTP audio clock instead of compressing its timeline or replaying stale sound.
   Unsupported builds report an error rather than silently switching transport.
+
+Bandwidth below is **per viewer**, not a guaranteed link-speed limit:
+
+- WebRTC video targets 2 Mbit/s (0.25 MB/s) for Native and 8 Mbit/s (1 MB/s)
+  for the enhanced width limit, plus 96 kbit/s Opus and transport overhead.
+  Budget roughly 0.3 MB/s or 1.1 MB/s respectively, with extra capacity for
+  Wi-Fi overhead, retransmissions, and keyframe peaks.
+- WebSocket bandwidth varies with JPEG complexity and delivered FPS:
+  `JPEG bytes/frame * FPS + PCM bytes/second`. At 44.1 kHz stereo i16, PCM
+  contributes about 176 kB/s even when muted in the viewer.
+  For example, 50 kB JPEGs at 60 FPS need about 3.18 MB/s (25.4 Mbit/s)
+  including PCM, before protocol overhead. This is an example, not a measured
+  Flipper One result. Slow networks drop frames instead of growing queues.
 
 Expect roughly tens to low hundreds of milliseconds on a healthy LAN, depending
 on the device, game, codec, browser, and TV processing. These are expectations,

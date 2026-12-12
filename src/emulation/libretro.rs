@@ -119,6 +119,8 @@ struct Callbacks {
     saves: CString,
     options: HashMap<Vec<u8>, CString>,
     overrides: HashMap<Vec<u8>, CString>,
+    defaults: HashMap<Vec<u8>, Vec<u8>>,
+    variables_updated: bool,
     format: u32,
     video: Option<Frame>,
     audio: Vec<i16>,
@@ -158,8 +160,12 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
         8 | 11 | 35 | 37 => true,
         _ if data.is_null() => false,
         1 => unsafe { *(data as *const u32) == 0 },
-        2 | 17 => {
+        2 => {
             unsafe { *(data as *mut bool) = false };
+            true
+        }
+        17 => {
+            unsafe { *(data as *mut bool) = std::mem::take(&mut state.variables_updated) };
             true
         }
         3 => {
@@ -247,6 +253,9 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
                             None => first,
                         };
                         if let Ok(value) = CString::new(selected) {
+                            if state.overrides.contains_key(&key) {
+                                state.defaults.insert(key.clone(), first.to_vec());
+                            }
                             state.options.insert(key, value);
                         }
                     }
@@ -442,6 +451,8 @@ impl Core {
                         .map_err(|_| format!("Invalid core option value for {key}"))
                 })
                 .collect::<Result<_, _>>()?,
+            defaults: HashMap::new(),
+            variables_updated: false,
             format: 0,
             video: None,
             audio: Vec::new(),
@@ -589,6 +600,25 @@ impl Core {
         host.fps = av.timing.fps;
         host.sample_rate = av.timing.sample_rate;
         Ok(host)
+    }
+
+    /// Restores requested core overrides to their registered defaults.
+    ///
+    /// The core receives a variable-update notification on its next frame.
+    pub fn restore_options(&mut self) -> Result<(), String> {
+        let mut guard = CALLBACKS
+            .lock()
+            .map_err(|_| "libretro callback state is poisoned")?;
+        let state = guard.as_mut().ok_or("libretro callbacks unavailable")?;
+        for (key, value) in std::mem::take(&mut state.defaults) {
+            let value = CString::new(value).map_err(|_| "Invalid core option default")?;
+            if state.options.get(&key) != Some(&value) {
+                state.options.insert(key, value);
+                state.variables_updated = true;
+            }
+        }
+        state.overrides.clear();
+        Ok(())
     }
 
     /// Returns the first pending libretro callback error, if any.
@@ -870,6 +900,13 @@ mod tests {
             let frame = host.run_frame(0).unwrap().video.unwrap();
             assert_eq!((frame.width, frame.height, frame.pitch), (2, 2, 8));
             assert_eq!(frame.pixels.len(), 16);
+            host.restore_options().unwrap();
+            let frame = host.run_frame(0).unwrap().video.unwrap();
+            assert_eq!((frame.width, frame.height, frame.pitch), (1, 1, 4));
+            host.restore_options().unwrap();
+            let mut updated = true;
+            assert!(unsafe { environment(17, (&mut updated as *mut bool).cast()) });
+            assert!(!updated);
         }
         for (key, value, error) in [
             (enhanced_option, "4x", "does not support value"),
@@ -883,6 +920,75 @@ mod tests {
                 &[(key.into(), value.into())],
             );
             assert!(result.err().unwrap().contains(error));
+        }
+        let previous_env =
+            ["SDL_AUDIODRIVER", "MOCK_KEEP_RUNNING"].map(|name| (name, std::env::var_os(name)));
+        std::env::set_var("SDL_AUDIODRIVER", "dummy");
+        std::env::set_var("MOCK_KEEP_RUNNING", "1");
+        {
+            use crate::emulation::game::{Game, Paths, Status};
+            use crate::web_cast::Capture;
+            use std::sync::Arc;
+            use std::time::{Duration, Instant};
+
+            let capture = Arc::new(Capture::default());
+            capture.active.store(true, Ordering::Release);
+            let game = Game::start(Paths {
+                core: core.clone(),
+                rom: rom.clone(),
+                roms: fixture.0.clone(),
+                system: fixture.0.clone(),
+                saves: fixture.0.clone(),
+                save_name_is_unique: true,
+                input: Default::default(),
+                display: Default::default(),
+                resume: false,
+                capture: Some(capture.clone()),
+                core_options: vec![(enhanced_option.into(), "enabled".into())],
+            })
+            .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                if let Some(video) = capture.video.pop() {
+                    assert_eq!((video.frame.width, video.frame.height), (2, 2));
+                    break;
+                }
+                if let Some(Status::Error(error)) = game.take_update().unwrap().status {
+                    panic!("Game startup failed: {error}");
+                }
+                assert!(Instant::now() < deadline, "Enhanced capture never started");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            capture.stop();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                let native = with_callbacks(false, |state| {
+                    !state.variables_updated
+                        && state
+                            .options
+                            .get(enhanced_option.as_bytes())
+                            .is_some_and(|value| value.as_bytes() == b"disabled")
+                });
+                let update = game.take_update().unwrap();
+                if let Some(Status::Error(error)) = update.status {
+                    panic!("Game fallback failed: {error}");
+                }
+                if native && update.frame.is_some() {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "Local fallback kept enhanced rendering"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            game.request_stop();
+        }
+        for (name, value) in previous_env {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
         }
     }
 }

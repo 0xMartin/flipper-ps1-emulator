@@ -236,6 +236,8 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     cast_config.advertised = Some(std::net::Ipv4Addr::LOCALHOST);
     cast_config.port = 0;
     state.cast = Some(Session::start(cast_config, capture.clone()).unwrap());
+    state.launch_remote = true;
+    state.cast_resolution = crate::web_cast::config::ResolutionPreset::Enhanced;
     let (game, stopped) = Game::input_test();
     state.game = Some(game);
     let shared = Rc::new(RefCell::new(state));
@@ -250,9 +252,20 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert!(window.get_showing_game());
     assert!(!capture.active.load(std::sync::atomic::Ordering::Acquire));
     state.cast_cleanup.take().unwrap().join().unwrap().unwrap();
-    state.game = None;
-    state.phase = Phase::Running;
-    refresh_menu(&window, &mut state);
+    super::session::return_to_menu(&window, &mut state, "");
+    assert!(state.game.is_none());
+    assert!(state.phase == Phase::Running);
+    assert!(state.page == Page::RemoteScreen);
+    assert_eq!(state.menu_selected, 0);
+    assert!(!state.launch_remote);
+    let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows[2].status.as_str(), "WebRTC");
+    assert_eq!(rows[3].status.as_str(), "Host AP");
+    assert_eq!(rows[4].status.as_str(), "2x Enhanced");
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Detail);
+    super::session::return_to_menu(&window, &mut state, "");
+    assert!(state.page == Page::Detail);
 
     let game_path = state.games[0].path.clone();
     state.games[0].path = state.paths.roms.join("game.cue");
