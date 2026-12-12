@@ -1,8 +1,49 @@
+# Rust and application build outputs
 build/
 target/
-system/
-saves/
-roms/
-.DS_Store
+
+# Local game, BIOS, and save data; keep the directory placeholders
+/roms/*
+!/roms/.gitkeep
+/system/*
+!/system/.gitkeep
+/saves/*
+!/saves/.gitkeep
+
+# Emulator save files created outside the default saves directory
+*.srm
+*.state
+*.mcd
+
+# Python bytecode and local tooling caches
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# macOS metadata
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+.Spotlight-V100/
+.Trashes/
+
+# Editor swap files, logs, and temporary/backup files
+*.swp
+*.swo
+*.log
+*.tmp
+*.temp
+*.bak
+*.backup
+*~
+
+# Common PS1 disc image formats
+*.cue
+*.chd
+*.iso
+*.pbp
