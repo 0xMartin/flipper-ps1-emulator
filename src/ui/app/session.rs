@@ -48,7 +48,11 @@ pub(super) fn launch_selected(
             );
             return;
         }
-        let config = match Config::from_env(state.cast_mode, state.network_mode) {
+        let config = match Config::from_env_with_resolution(
+            state.cast_mode,
+            state.network_mode,
+            state.cast_resolution,
+        ) {
             Ok(config) => config,
             Err(error) => {
                 set_notice(window, state, error);
@@ -91,6 +95,16 @@ pub(super) fn launch_selected(
         display: profile.display,
         resume,
         capture,
+        core_options: if state.launch_remote
+            && state.cast_resolution == crate::web_cast::config::ResolutionPreset::Enhanced
+        {
+            vec![(
+                "pcsx_rearmed_neon_enhancement_enable".into(),
+                "enabled".into(),
+            )]
+        } else {
+            Vec::new()
+        },
     };
     match Game::start(paths) {
         Ok(game) => {

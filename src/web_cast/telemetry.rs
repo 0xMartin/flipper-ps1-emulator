@@ -75,12 +75,12 @@ pub fn format_values(cpu: Option<f64>, battery: Option<f64>, watts: Option<f64>)
             .map_or_else(|| "N/A".into(), |v| format!("{v:.0}{unit}"))
     };
     format!(
-        "CPU {}  Bat {}  {}",
+        "CPU {} Bat {} {}",
         value(cpu, "%"),
         value(battery, "%"),
         watts
             .filter(|v| v.is_finite())
-            .map_or_else(|| "N/A W".into(), |v| format!("{v:.1} W"))
+            .map_or_else(|| "N/A W".into(), |v| format!("{v:.1}W"))
     )
 }
 

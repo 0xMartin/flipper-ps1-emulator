@@ -4,20 +4,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Flipper PS1 — Remote Screen</title>
 <style>
-html,body{margin:0;width:100%;height:100%;background:#080808;color:#ddd;font:18px system-ui}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080808;color:#ddd;font:18px system-ui}
 main{height:100%;display:flex;flex-direction:column;align-items:center}
 #screen{flex:1;min-height:0;width:100%;position:relative}
 canvas,video{position:absolute;width:100%;height:100%;object-fit:contain}
 canvas{object-fit:contain}video{display:none}
-footer{display:flex;gap:1em;align-items:center;padding:.6em;flex-wrap:wrap}
+#controls{position:fixed;left:0;right:0;bottom:0;height:32px;z-index:1}
+footer{position:absolute;left:0;right:0;bottom:0;display:flex;gap:1em;align-items:center;padding:.6em;flex-wrap:wrap;background:rgba(8,8,8,.9);transform:translateY(100%);opacity:0;pointer-events:none;transition:transform .18s,opacity .18s}
+#controls:hover footer,#controls:focus-within footer{transform:translateY(0);opacity:1;pointer-events:auto}
 button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em}
 </style>
 <main><div id="screen"><canvas id="canvas"></canvas><video id="video" autoplay playsinline muted></video></div>
-<footer><span id="status">Connecting…</span><button id="audio">Enable audio</button><button id="full">Full screen</button></footer></main>
+<div id="controls" tabindex="0" aria-label="Playback controls"><footer><span id="status">Connecting…</span><button id="audio">Enable audio</button><button id="full">Full screen</button></footer></div></main>
 <script>
 'use strict';
 const statusEl=document.getElementById('status'),canvas=document.getElementById('canvas');
 const context=canvas.getContext('2d'),video=document.getElementById('video');
+const controls=document.getElementById('controls');
+controls.addEventListener('mouseleave',()=>{
+  if(controls.contains(document.activeElement))document.activeElement.blur();
+});
+document.addEventListener('touchstart',event=>{
+  if(!controls.contains(event.target)&&controls.contains(document.activeElement))document.activeElement.blur();
+},{passive:true});
 let socket,peer,audioContext,audioEnabled=false,offset=0,nextAudio=0,frames=0,lastFps=performance.now(),fps=0;
 let stopped=false,retry,sourceNodes=new Set();
 let rtcMode=false;

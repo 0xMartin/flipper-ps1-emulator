@@ -118,6 +118,7 @@ struct Callbacks {
     system: CString,
     saves: CString,
     options: HashMap<Vec<u8>, CString>,
+    overrides: HashMap<Vec<u8>, CString>,
     format: u32,
     video: Option<Frame>,
     audio: Vec<i16>,
@@ -228,7 +229,21 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
                     if let Some(start) = value.windows(2).position(|w| w == b"; ") {
                         let choices = &value[start + 2..];
                         let first = choices.split(|b| *b == b'|').next().unwrap_or_default();
-                        if let Ok(value) = CString::new(first) {
+                        let selected = match state.overrides.get(&key) {
+                            Some(value) => {
+                                if !choices.split(|b| *b == b'|').any(|choice| choice == value.as_bytes()) {
+                                    state.error = Some(format!(
+                                        "Core option {} does not support value {}",
+                                        String::from_utf8_lossy(&key),
+                                        value.to_string_lossy(),
+                                    ));
+                                    return false;
+                                }
+                                value.as_bytes()
+                            }
+                            None => first,
+                        };
+                        if let Ok(value) = CString::new(selected) {
                             state.options.insert(key, value);
                         }
                     }
@@ -396,7 +411,15 @@ impl Core {
     /// Returns an error for invalid libraries, metadata, or callback setup.
     /// `core` is the shared-library path, `rom` is the game image, `system` is
     /// the BIOS/configuration directory, and `saves` is the save directory.
-    pub fn load(core: &Path, rom: &Path, system: &Path, saves: &Path) -> Result<Self, String> {
+    /// `options` overrides registered core defaults before initialization;
+    /// unsupported keys or values fail explicitly.
+    pub fn load(
+        core: &Path,
+        rom: &Path,
+        system: &Path,
+        saves: &Path,
+        options: &[(String, String)],
+    ) -> Result<Self, String> {
         if !rom.is_file() {
             return Err(format!("ROM is not a regular file: {}", rom.display()));
         }
@@ -408,6 +431,14 @@ impl Core {
             system: absolute_cstring(system)?,
             saves: absolute_cstring(saves)?,
             options: HashMap::new(),
+            overrides: options
+                .iter()
+                .map(|(key, value)| {
+                    CString::new(value.as_str())
+                        .map(|value| (key.as_bytes().to_vec(), value))
+                        .map_err(|_| format!("Invalid core option value for {key}"))
+                })
+                .collect::<Result<_, _>>()?,
             format: 0,
             video: None,
             audio: Vec::new(),
@@ -504,6 +535,20 @@ impl Core {
         }
         host.initialized = true;
         host.check_error()?;
+        {
+            let callbacks = CALLBACKS
+                .lock()
+                .map_err(|_| "libretro callback state is poisoned")?;
+            let state = callbacks.as_ref().ok_or("libretro callbacks unavailable")?;
+            for key in state.overrides.keys() {
+                if !state.options.contains_key(key) {
+                    return Err(format!(
+                        "Core does not support option {}; choose Native resolution",
+                        String::from_utf8_lossy(key),
+                    ));
+                }
+            }
+        }
         let mut info = SystemInfo::default();
         unsafe { (host.functions.system_info)(&mut info) };
         if !info.need_fullpath {

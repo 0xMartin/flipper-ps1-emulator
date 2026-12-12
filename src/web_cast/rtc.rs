@@ -248,7 +248,7 @@ impl Encoder {
             BitRate, Complexity, EncoderConfig, FrameRate, Profile, RateControlMode,
         };
         let config = EncoderConfig::new()
-            .bitrate(BitRate::from_bps(2_000_000))
+            .bitrate(BitRate::from_bps(if width > 640 { 8_000_000 } else { 2_000_000 }))
             .max_frame_rate(FrameRate::from_hz(fps as f32))
             .profile(Profile::Baseline)
             .rate_control_mode(RateControlMode::Bitrate)

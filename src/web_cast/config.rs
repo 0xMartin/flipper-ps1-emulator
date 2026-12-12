@@ -38,6 +38,32 @@ impl NetworkMode {
     }
 }
 
+/// Remote rendering presets supported by the PS1 frontend.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ResolutionPreset {
+    #[default]
+    Native,
+    Enhanced,
+}
+
+impl ResolutionPreset {
+    /// Returns the setup-menu label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Native => "Native",
+            Self::Enhanced => "2x Enhanced",
+        }
+    }
+
+    /// Returns the encoding width limit, without upscaling core output.
+    fn max_width(self) -> u32 {
+        match self {
+            Self::Native => 640,
+            Self::Enhanced => 1280,
+        }
+    }
+}
+
 /// Per-session bind, advertised address, and encoding limits.
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -54,12 +80,22 @@ pub struct Config {
 impl Config {
     /// Reads explicit environment overrides for the selected `transport` and `network`.
     pub fn from_env(transport: TransportMode, network: NetworkMode) -> Result<Self, String> {
-        Self::read(transport, network, |name| std::env::var(name).ok())
+        Self::from_env_with_resolution(transport, network, ResolutionPreset::Native)
+    }
+
+    /// Reads overrides, using `resolution` to choose the default encoding limit.
+    pub fn from_env_with_resolution(
+        transport: TransportMode,
+        network: NetworkMode,
+        resolution: ResolutionPreset,
+    ) -> Result<Self, String> {
+        Self::read(transport, network, resolution, |name| std::env::var(name).ok())
     }
 
     fn read(
         transport: TransportMode,
         network: NetworkMode,
+        resolution: ResolutionPreset,
         get: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, String> {
         let number = |name: &str, default: u32, min: u32, max: u32| {
@@ -96,7 +132,7 @@ impl Config {
             advertised,
             port: number("PS1_CAST_PORT", 18900, 1, 65535)? as u16,
             udp_port: number("PS1_CAST_UDP_PORT", 18901, 1, 65535)? as u16,
-            width: number("PS1_CAST_WIDTH", 640, 160, 1280)? & !1,
+            width: number("PS1_CAST_WIDTH", resolution.max_width(), 160, 1280)? & !1,
             fps: number("PS1_CAST_FPS", 60, 1, 60)?,
         })
     }

@@ -38,7 +38,7 @@ impl CastTransport for SocketTransport {
         let (rgb, width, height) = super::video::rgb(&video.frame, self.width)?;
         let mut packet = vec![1];
         packet.extend_from_slice(&video.timestamp.to_le_bytes());
-        jpeg_encoder::Encoder::new(&mut packet, 75)
+        jpeg_encoder::Encoder::new(&mut packet, 90)
             .encode(
                 &rgb,
                 width as u16,

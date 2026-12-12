@@ -52,7 +52,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             _ => {}
         },
         Page::RemoteScreen => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 4),
+            Key::Up | Key::Down => move_selection(window, state, key, 5),
             Key::Back | Key::Escape => {
                 state.launch_remote = false;
                 return_to_detail_page(window, state, 2);
@@ -78,6 +78,15 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                         }
                         crate::web_cast::config::NetworkMode::HostAp => {
                             crate::web_cast::config::NetworkMode::Lan
+                        }
+                    };
+                } else if state.menu_selected == 4 {
+                    state.cast_resolution = match state.cast_resolution {
+                        crate::web_cast::config::ResolutionPreset::Native => {
+                            crate::web_cast::config::ResolutionPreset::Enhanced
+                        }
+                        crate::web_cast::config::ResolutionPreset::Enhanced => {
+                            crate::web_cast::config::ResolutionPreset::Native
                         }
                     };
                 }
@@ -304,6 +313,7 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
             row("Start New Session", "SRAM only"),
             row("Transport", state.cast_mode.label()),
             row("Network", state.network_mode.label()),
+            row("Resolution", state.cast_resolution.label()),
         ],
         Page::Input => {
             let profile = &state.profiles[state.selected];

@@ -83,11 +83,11 @@ struct State {
     close_after_save: bool,
     cast_mode: TransportMode,
     network_mode: NetworkMode,
+    cast_resolution: crate::web_cast::config::ResolutionPreset,
     launch_remote: bool,
     cast: Option<Session>,
     cast_cleanup: Option<std::thread::JoinHandle<Result<(), String>>>,
     controller_buttons: Option<u16>,
-    cast_ptt: bool,
 }
 
 impl Drop for State {
@@ -143,21 +143,13 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         close_after_save: false,
         cast_mode: TransportMode::default(),
         network_mode: NetworkMode::default(),
+        cast_resolution: crate::web_cast::config::ResolutionPreset::default(),
         launch_remote: false,
         cast: None,
         cast_cleanup: None,
         controller_buttons: None,
-        cast_ptt: false,
     }));
     refresh_menu(&window, &mut state.borrow_mut());
-
-    let cast_state = Rc::clone(&state);
-    let cast_window = window.as_weak();
-    window.on_disconnect_cast(move || {
-        if let Some(window) = cast_window.upgrade() {
-            session::disconnect_cast(&window, &mut cast_state.borrow_mut());
-        }
-    });
 
     let close_state = Rc::clone(&state);
     let close_window = window.as_weak();
@@ -184,7 +176,6 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     let focus_window = window.as_weak();
     window.on_input_focus_lost(move || {
         let mut state = focus_state.borrow_mut();
-        state.cast_ptt = false;
         if let Some(buttons) = state.test_buttons.as_mut() {
             buttons.clear();
             if let Some(window) = focus_window.upgrade() {
@@ -241,17 +232,8 @@ fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: b
         return;
     }
 
-    if key == Key::Ptt {
-        state.cast_ptt = down;
-    }
     if down && state.cast.is_none() {
         window.set_cast_error("".into());
-    }
-    if state.cast.is_some() && state.cast_ptt && key == Key::Back {
-        if down {
-            session::disconnect_cast(window, &mut state);
-        }
-        return;
     }
     match (state.phase, key, down) {
         (Phase::Running, Key::Back, true) => request_save(window, &mut state),

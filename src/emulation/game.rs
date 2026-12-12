@@ -35,6 +35,8 @@ pub struct Paths {
     pub resume: bool,
     /// Optional raw media capture; inactive sessions do not clone or queue media.
     pub capture: Option<Arc<Capture>>,
+    /// Explicit core options applied before initialization; empty for local play.
+    pub core_options: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -168,7 +170,13 @@ fn run(
     stop: &AtomicBool,
     commands: &Receiver<Command>,
 ) -> Result<(), String> {
-    let mut core = Core::load(&paths.core, &paths.rom, &paths.system, &paths.saves)?;
+    let mut core = Core::load(
+        &paths.core,
+        &paths.rom,
+        &paths.system,
+        &paths.saves,
+        &paths.core_options,
+    )?;
     let saves = SavePaths::new(
         &paths.rom,
         &paths.roms,
