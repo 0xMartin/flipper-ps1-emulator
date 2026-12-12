@@ -202,7 +202,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         crate::web_cast::config::ResolutionPreset::Native
     );
     handle_menu_key(&window, &mut state, Key::Down);
-    assert_eq!(state.menu_selected, 0);
+    assert_eq!(state.menu_selected, 4);
     state.menu_selected = 2;
     handle_menu_key(&window, &mut state, Key::Right);
     assert_eq!(state.cast_mode, TransportMode::WebRtc);

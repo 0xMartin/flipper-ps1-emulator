@@ -538,20 +538,6 @@ impl Core {
         }
         host.initialized = true;
         host.check_error()?;
-        {
-            let callbacks = CALLBACKS
-                .lock()
-                .map_err(|_| "libretro callback state is poisoned")?;
-            let state = callbacks.as_ref().ok_or("libretro callbacks unavailable")?;
-            for key in state.overrides.keys() {
-                if !state.options.contains_key(key) {
-                    return Err(format!(
-                        "Core does not support option {}; choose Native resolution",
-                        String::from_utf8_lossy(key),
-                    ));
-                }
-            }
-        }
         let mut info = SystemInfo::default();
         unsafe { (host.functions.system_info)(&mut info) };
         if !info.need_fullpath {
@@ -574,6 +560,20 @@ impl Core {
         }
         host.loaded = true;
         host.check_error()?;
+        {
+            let callbacks = CALLBACKS
+                .lock()
+                .map_err(|_| "libretro callback state is poisoned")?;
+            let state = callbacks.as_ref().ok_or("libretro callbacks unavailable")?;
+            for key in state.overrides.keys() {
+                if !state.options.contains_key(key) {
+                    return Err(format!(
+                        "Core does not support option {}; choose Native resolution",
+                        String::from_utf8_lossy(key),
+                    ));
+                }
+            }
+        }
         let mut av = AvInfo::default();
         unsafe { (host.functions.av_info)(&mut av) };
         host.check_error()?;
