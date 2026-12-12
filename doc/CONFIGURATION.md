@@ -29,7 +29,9 @@ making changes. If you agree, it downloads the image, verifies its archive
 checksum against the official manifest, computes the decompressed image
 checksum, and checks the configured partition and Btrfs subvolume with a
 privileged Docker helper using a read-only mount. This requires `curl`, `zstd`,
-Docker, and several GB of free disk space. The verified disk image is cached
+Docker, and several GB of free disk space. The verified archive is retained
+for retries. If the `@Minimal` profile is missing but `@Basic` is available,
+the updater asks before switching profiles. The verified disk image is cached
 under `build/os-images/`; the next emulator run will ask before importing it.
 The check confirms that FlipCTL exists at the configured location; it does not
 guarantee that the new build is otherwise compatible with the application.

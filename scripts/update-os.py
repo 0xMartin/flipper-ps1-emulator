@@ -71,7 +71,10 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p /mnt/root
 mount -t btrfs -o ro,nologreplay,subvolid=5 "$loop" /mnt/root
-test -f "/mnt/root/$2/usr/bin/flipctl"
+if ! test -f "/mnt/root/$2/usr/bin/flipctl"; then
+    echo "FlipCTL not found in configured Btrfs subvolume: $2" >&2
+    exit 42
+fi
 '''
     workflow.run([
         "docker", "run", "--rm", "--privileged",
@@ -141,19 +144,38 @@ def main():
     new_url = f"{BASE}{latest}/{entry['path']}"
     directory = workflow.ROOT / "build" / "os-images"
     directory.mkdir(parents=True, exist_ok=True)
+    archive = directory / f"archive-{entry['sha256']}.img.zst"
     with tempfile.TemporaryDirectory(prefix=".os-update-", dir=directory) as temp_dir:
-        archive = Path(temp_dir) / "image.img.zst"
         image = Path(temp_dir) / "image.img"
-        workflow.log("INFO", f"Downloading {new_url}")
-        workflow.run(["curl", "-fL", "--retry", "3", "-o", archive, new_url])
+        if not archive.exists():
+            download = Path(temp_dir) / "image.img.zst"
+            workflow.log("INFO", f"Downloading {new_url}")
+            workflow.run(["curl", "-fL", "--retry", "3", "-o", download, new_url])
+            if download.stat().st_size != entry["size"] or workflow.sha256(download) != entry["sha256"]:
+                raise RuntimeError("Downloaded archive does not match the official manifest.")
+            workflow.publish_temp(download, archive)
+        else:
+            workflow.log("INFO", f"Checking cached archive: {archive}")
         if archive.stat().st_size != entry["size"] or workflow.sha256(archive) != entry["sha256"]:
-            raise RuntimeError("Downloaded archive does not match the official manifest.")
+            raise RuntimeError(f"Cached archive does not match the official manifest; move it aside: {archive}")
         workflow.log("INFO", "Decompressing and hashing the disk image...")
         workflow.run(["zstd", "-d", "-f", archive, "-o", image])
         image_sha = workflow.sha256(image)
         workflow.log("INFO", "Checking the configured partition and Btrfs subvolume...")
-        verify_layout(image, config["os"]["partition_offset"], config["os"]["subvolume"])
-        values = {"url": new_url, "archive_sha256": entry["sha256"], "image_sha256": image_sha}
+        subvolume = config["os"]["subvolume"]
+        try:
+            verify_layout(image, config["os"]["partition_offset"], subvolume)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 42 or subvolume != "@Minimal":
+                raise
+            workflow.log("WARN", "The configured @Minimal profile is missing; checking @Basic.")
+            verify_layout(image, config["os"]["partition_offset"], "@Basic")
+            if not workflow.confirm("Use @Basic instead of @Minimal for the new OS build?"):
+                workflow.log("INFO", "Update declined; configuration unchanged.")
+                return
+            subvolume = "@Basic"
+        values = {"url": new_url, "archive_sha256": entry["sha256"],
+                  "image_sha256": image_sha, "subvolume": subvolume}
         new_config = copy.deepcopy(config)
         new_config["os"].update(values)
         cached_image = directory / f"{workflow.os_identity(new_config)}.img"

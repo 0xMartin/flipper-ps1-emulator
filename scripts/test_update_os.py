@@ -2,6 +2,7 @@ import copy
 import hashlib
 import importlib.util
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -132,7 +133,62 @@ class UpdateOsTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "invalid filesystem"):
                     updater.main()
             self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(list((root / "build" / "os-images").iterdir()), [])
+            archive = root / "build" / "os-images" / f"archive-{self.entry['sha256']}.img.zst"
+            self.assertEqual(archive.read_bytes(), self.archive)
+
+    def test_missing_minimal_requires_confirmation_to_use_basic(self):
+        original = workflow.CONFIG_PATH.read_bytes()
+        missing = subprocess.CalledProcessError(42, ["docker"])
+        for approved in (False, True):
+            with self.subTest(approved=approved), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / "flipper-build.toml"
+                path.write_bytes(original)
+                cache = root / "build" / "os-images"
+                cache.mkdir(parents=True)
+                (cache / f"archive-{self.entry['sha256']}.img.zst").write_bytes(self.archive)
+
+                def fake_run(args, **kwargs):
+                    if args[0] == "zstd":
+                        Path(args[args.index("-o") + 1]).write_bytes(self.image)
+                    self.assertNotEqual(args[0], "curl")
+
+                with patch.object(workflow, "ROOT", root), \
+                     patch.object(workflow, "CONFIG_PATH", path), \
+                     patch.object(updater, "find_update", return_value=(2515, 2520, self.entry)), \
+                     patch.object(workflow, "confirm", side_effect=[True, approved]), \
+                     patch.object(updater.shutil, "which", return_value="/usr/bin/tool"), \
+                     patch.object(workflow, "run", side_effect=fake_run), \
+                     patch.object(updater, "verify_layout", side_effect=[missing, None]) as verify:
+                    updater.main()
+                self.assertEqual([call.args[2] for call in verify.call_args_list],
+                                 ["@Minimal", "@Basic"])
+                if approved:
+                    self.assertEqual(workflow.load_config(path)["os"]["subvolume"], "@Basic")
+                else:
+                    self.assertEqual(path.read_bytes(), original)
+
+    def test_corrupt_cached_archive_is_not_used_or_overwritten(self):
+        original = workflow.CONFIG_PATH.read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "flipper-build.toml"
+            path.write_bytes(original)
+            cache = root / "build" / "os-images"
+            cache.mkdir(parents=True)
+            archive = cache / f"archive-{self.entry['sha256']}.img.zst"
+            archive.write_bytes(b"corrupt")
+            with patch.object(workflow, "ROOT", root), \
+                 patch.object(workflow, "CONFIG_PATH", path), \
+                 patch.object(updater, "find_update", return_value=(2515, 2520, self.entry)), \
+                 patch.object(workflow, "confirm", return_value=True), \
+                 patch.object(updater.shutil, "which", return_value="/usr/bin/tool"), \
+                 patch.object(workflow, "run") as run:
+                with self.assertRaisesRegex(RuntimeError, "Cached archive does not match"):
+                    updater.main()
+                self.assertEqual([call.args[0][0] for call in run.call_args_list], ["docker"])
+            self.assertEqual(archive.read_bytes(), b"corrupt")
+            self.assertEqual(path.read_bytes(), original)
 
 
 if __name__ == "__main__":
