@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -17,7 +18,36 @@ spec.loader.exec_module(updater)
 
 class UpdateOsTests(unittest.TestCase):
     def setUp(self):
-        self.config = workflow.load_config()
+        self.original = f'''# To change releases, update the URL and both SHA-256 values together.
+[os]
+url = "https://dl-linux-images.flipp.dev/full-img/2515/debian-512-sige5-2515.img.zst"
+archive_sha256 = "{"a" * 64}"
+image_sha256 = "{"b" * 64}"
+partition_offset = 67108864
+subvolume = "@Minimal"
+
+[app]
+name = "flipper-ps1"
+
+[build]
+dockerfile = "scripts/Dockerfile"
+image = "flipper-ps1-rust-build:local"
+tools_dir = "build/flipctl-tools"
+cargo_home = "build/rust-cargo"
+target_dir = "build/rust-ui"
+packaging_files = ["packaging/flipctl/AppRun"]
+
+[emulator]
+port = 18899
+
+[[mount]]
+source = "roms"
+target = "/inputs/roms"
+environment = "PS1_ROMS_DIR"
+kind = "directory"
+read_only = true
+'''.encode()
+        self.config = tomllib.loads(self.original.decode())
         self.archive = b"example compressed archive"
         self.image = b"example decompressed image"
         self.entry = {
@@ -51,14 +81,19 @@ class UpdateOsTests(unittest.TestCase):
             fetch.assert_called_once()
 
     def test_declined_update_does_not_download_or_modify(self):
-        with patch.object(updater, "find_update", return_value=(2515, 2520, self.entry)), \
-             patch.object(workflow, "confirm", return_value=False), \
-             patch.object(workflow, "run") as run:
-            updater.main()
-            run.assert_not_called()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "flipper-build.toml"
+            path.write_bytes(self.original)
+            with patch.object(workflow, "CONFIG_PATH", path), \
+                 patch.object(updater, "find_update", return_value=(2515, 2520, self.entry)), \
+                 patch.object(workflow, "confirm", return_value=False), \
+                 patch.object(workflow, "run") as run:
+                updater.main()
+                run.assert_not_called()
+            self.assertEqual(path.read_bytes(), self.original)
 
     def test_successful_update_preserves_config_and_reuses_cached_image(self):
-        original = workflow.CONFIG_PATH.read_bytes()
+        original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "flipper-build.toml"
@@ -84,12 +119,13 @@ class UpdateOsTests(unittest.TestCase):
             self.assertEqual(config["os"]["archive_sha256"], self.entry["sha256"])
             self.assertEqual(config["os"]["image_sha256"], hashlib.sha256(self.image).hexdigest())
             self.assertEqual(config["mount"], self.config["mount"])
+            self.assertEqual(config["build"], self.config["build"])
             self.assertTrue(path.read_text().startswith("# To change releases"))
             cached = root / "build" / "os-images" / f"{workflow.os_identity(config)}.img"
             self.assertEqual(cached.read_bytes(), self.image)
 
     def test_bad_checksum_and_concurrent_edit_never_change_config(self):
-        original = workflow.CONFIG_PATH.read_bytes()
+        original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "flipper-build.toml"
@@ -113,7 +149,7 @@ class UpdateOsTests(unittest.TestCase):
                 updater.update_config(path, original, {"url": "https://example.com/image.img.zst"})
 
     def test_invalid_disk_layout_does_not_change_config(self):
-        original = workflow.CONFIG_PATH.read_bytes()
+        original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "flipper-build.toml"
@@ -137,7 +173,7 @@ class UpdateOsTests(unittest.TestCase):
             self.assertEqual(archive.read_bytes(), self.archive)
 
     def test_missing_minimal_requires_confirmation_to_use_basic(self):
-        original = workflow.CONFIG_PATH.read_bytes()
+        original = self.original
         missing = subprocess.CalledProcessError(42, ["docker"])
         for approved in (False, True):
             with self.subTest(approved=approved), tempfile.TemporaryDirectory() as directory:
@@ -169,7 +205,7 @@ class UpdateOsTests(unittest.TestCase):
                     self.assertEqual(path.read_bytes(), original)
 
     def test_corrupt_cached_archive_is_not_used_or_overwritten(self):
-        original = workflow.CONFIG_PATH.read_bytes()
+        original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "flipper-build.toml"
