@@ -57,6 +57,8 @@ Include:
 Keep unrelated formatting or refactoring out of the pull request. Do not
 include copyrighted game images, BIOS files, or third-party emulator cores;
 these must be obtained and distributed by users separately.
+CI rejects tracked content in `roms/`, `system/`, and `saves/` (except for
+their empty `.gitkeep` directory placeholders).
 
 ## Code of conduct
 

@@ -26,6 +26,8 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || exit 1
+      - name: Check that PS1 content is not committed
+        run: python3 scripts/check-no-ps1-content.py
       - name: Test and build AppImage
         run: ./scripts/build.sh
       - name: Create release
