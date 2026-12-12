@@ -84,10 +84,9 @@ app starts, but the server listens only after a remote game launch.
 For host-browser-only testing, keep `FLIPPER_CAST_BIND=127.0.0.1` and
 advertise `127.0.0.1`; this is suitable for WebSocket, not TV access.
 
-For optional WebRTC testing:
+Standard builds include WebRTC. To publish its UDP port for testing:
 
 ```sh
-FLIPPER_CARGO_FEATURES=cast-webrtc \
 FLIPPER_CAST_ENABLED=1 \
 FLIPPER_CAST_BIND=0.0.0.0 \
 FLIPPER_CAST_UDP_PORT=18901 \

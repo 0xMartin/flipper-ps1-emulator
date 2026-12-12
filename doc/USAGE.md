@@ -111,8 +111,9 @@ server; reconnecting is supported. NetworkManager cleanup failures are reported.
   Slow sends expire at 100 ms; missing acknowledgements disconnect at 250 ms.
   The viewer discards stale frames and limits scheduled sound to roughly 80 ms.
   This bounds application queues, not TCP/Wi-Fi retransmission time.
-- **WebRTC** requires a build with the `cast-webrtc` Cargo feature, and a TV
-  with WebRTC H.264/Opus support. It uses real-time baseline H.264, 20 ms
+- **WebRTC** is included in standard builds through the default `cast-webrtc`
+  Cargo feature and requires a TV with WebRTC H.264/Opus support.
+  It uses real-time baseline H.264, 20 ms
   Opus packets, and UDP/RTP with host-only IPv4 ICE. One fixed UDP port is
   shared by up to four viewers. It avoids TCP head-of-line blocking but still
   has browser decoder/jitter buffers and software-encoding costs.

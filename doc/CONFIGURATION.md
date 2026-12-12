@@ -61,9 +61,16 @@ the image and a warning is shown when the image is used.
   paths, relative to the project root.
 - `[build].packaging_files` lists files copied into the AppImage.
 - `[build].cargo_features` is an optional array of Cargo feature names.
-  `["cast-webrtc"]` includes the optional WebRTC codecs/transport.
+  This project sets `["cast-webrtc"]`; Cargo also enables it by default,
+  so standard builds include both WebSocket and WebRTC.
   `FLIPPER_CARGO_FEATURES` overrides it with comma-separated names (empty
-  disables configured features). This mechanism is generic, not PS1-specific.
+  clears the configured feature list, but does not disable Cargo default
+  features). This mechanism is generic, not PS1-specific.
+
+A custom WebSocket-only build can use `cargo build --no-default-features`
+inside the Linux Rust build environment. The standard launcher deliberately
+includes WebRTC; changing transport in the menu does not require rebuilding.
+WebRTC codecs and UDP media are initialized only when WebRTC is selected.
 
 When changing the app name or packaging paths, keep `Cargo.toml`, `AppRun`,
 desktop metadata, and the listed assets consistent.

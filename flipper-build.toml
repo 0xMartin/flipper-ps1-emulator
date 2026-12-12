@@ -16,8 +16,8 @@ tools_dir = "build/flipctl-tools"
 cargo_home = "build/rust-cargo"
 target_dir = "build/rust-ui"
 packaging_files = ["packaging/flipctl/AppRun", "packaging/flipctl/app.toml", "packaging/flipctl/ps1.desktop", "packaging/flipctl/ps1.svg", "packaging/flipctl/ps1.png"]
-# Optional: ["cast-webrtc"] enables the H.264/Opus WebRTC backend.
-cargo_features = []
+# Standard builds include both WebSocket and H.264/Opus WebRTC. "cast-webrtc" is optional.
+cargo_features = ["cast-webrtc"]
 
 [emulator]
 port = 18899
@@ -27,7 +27,7 @@ enabled = false
 environment_prefix = "PS1_CAST"
 bind = "127.0.0.1"
 http_port = 18900
-# Optional UDP mapping, needed only for a cast-webrtc build.
+# Optional UDP mapping for WebRTC preview testing.
 # udp_port = 18901
 # advertise_ip = "192.168.1.8" # Docker host's reachable LAN IPv4, not the container IP.
 

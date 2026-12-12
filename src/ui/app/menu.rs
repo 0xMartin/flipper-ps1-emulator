@@ -42,11 +42,11 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                     state.launch_remote = false;
                     launch_selected(window, state, state.menu_selected == 0, false);
                 }
-                2 => enter_page(window, state, Page::Input),
-                3 => start_layout_test(window, state),
-                4 => enter_page(window, state, Page::Saves),
-                5 => enter_page(window, state, Page::Display),
-                6 => enter_page(window, state, Page::RemoteScreen),
+                2 => enter_page(window, state, Page::RemoteScreen),
+                3 => enter_page(window, state, Page::Input),
+                4 => start_layout_test(window, state),
+                5 => enter_page(window, state, Page::Saves),
+                6 => enter_page(window, state, Page::Display),
                 _ => {}
             },
             _ => {}
@@ -55,7 +55,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             Key::Up | Key::Down => move_selection(window, state, key, 4),
             Key::Back | Key::Escape => {
                 state.launch_remote = false;
-                return_to_detail_page(window, state, 6);
+                return_to_detail_page(window, state, 2);
             }
             Key::Ok | Key::Run if state.menu_selected < 2 => {
                 state.launch_remote = true;
@@ -87,7 +87,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Input => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 17),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 2),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 3),
             Key::Ok | Key::Run if state.menu_selected < 16 => {
                 state.capture_target = Some(state.menu_selected);
                 state.capture_ptt = false;
@@ -142,7 +142,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Display => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 6),
             Key::Edit => reset_display(window, state),
             Key::Left | Key::Right if state.menu_selected < 4 => {
                 adjust_display(window, state, key == Key::Right);
@@ -151,7 +151,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Saves => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 4),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
             Key::Ok | Key::Run if state.menu_selected == 3 => {
                 state.page = Page::ConfirmDelete;
                 state.menu_selected = 0;
@@ -289,11 +289,11 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
             vec![
                 row("Continue", &profile.last_played_label()),
                 row("Start New Session", "SRAM only"),
+                row("Play on Remote Screen", ""),
                 row("Edit input layout", ""),
                 row("Test layout", ""),
                 row("Manage saves", ""),
                 row("Display settings", ""),
-                row("Play on Remote Screen", ""),
             ]
         }
         Page::RemoteScreen => vec![

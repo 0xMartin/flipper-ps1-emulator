@@ -112,10 +112,10 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     for key in [Key::Back, Key::Escape] {
         for (page, count, return_selection) in [
             (Page::Detail, 7, None),
-            (Page::RemoteScreen, 4, Some(6)),
-            (Page::Input, 17, Some(2)),
-            (Page::Saves, 4, Some(4)),
-            (Page::Display, 4, Some(5)),
+            (Page::RemoteScreen, 4, Some(2)),
+            (Page::Input, 17, Some(3)),
+            (Page::Saves, 4, Some(5)),
+            (Page::Display, 4, Some(6)),
         ] {
             state.page = page;
             state.menu_selected = count - 1;
@@ -175,12 +175,12 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     state.page = Page::Detail;
     let rows = menu_rows(&state).unwrap();
-    assert_eq!(rows[2].label.as_str(), "Edit input layout");
-    assert_eq!(rows[3].label.as_str(), "Test layout");
-    assert_eq!(rows[4].label.as_str(), "Manage saves");
-    assert_eq!(rows[5].label.as_str(), "Display settings");
-    assert_eq!(rows[6].label.as_str(), "Play on Remote Screen");
-    state.menu_selected = 6;
+    assert_eq!(rows[2].label.as_str(), "Play on Remote Screen");
+    assert_eq!(rows[3].label.as_str(), "Edit input layout");
+    assert_eq!(rows[4].label.as_str(), "Test layout");
+    assert_eq!(rows[5].label.as_str(), "Manage saves");
+    assert_eq!(rows[6].label.as_str(), "Display settings");
+    state.menu_selected = 2;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::RemoteScreen);
     let rows = menu_rows(&state).unwrap();
@@ -202,11 +202,12 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert!(state.page == Page::RemoteScreen);
     handle_menu_key(&window, &mut state, Key::Back);
     assert!(state.page == Page::Detail);
+    assert_eq!(state.menu_selected, 2);
     assert!(!state.launch_remote);
     window.set_showing_game(true);
     window.set_showing_remote_screen(true);
-    window.set_cast_address("192.168.1.8:18900".into());
-    window.set_cast_telemetry("CPU 23%  Bat 77%  2.5 W".into());
+    window.set_cast_address("192.168.100.100:18900".into());
+    window.set_cast_telemetry("CPU 100%  Bat 100%  12.5 W".into());
     window.set_controller(crate::ui::controller::render(1).unwrap());
     render_window(&platform_window);
     let capture = std::sync::Arc::new(crate::web_cast::Capture::default());
@@ -226,7 +227,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     let game_path = state.games[0].path.clone();
     state.games[0].path = state.paths.roms.join("game.cue");
-    for (selection, page) in [(4, Page::Saves), (5, Page::Display)] {
+    for (selection, page) in [(3, Page::Input), (5, Page::Saves), (6, Page::Display)] {
         state.menu_selected = selection;
         handle_menu_key(&window, &mut state, Key::Ok);
         assert!(state.page == page);
@@ -235,7 +236,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         assert_eq!(state.menu_selected, selection);
     }
     state.games[0].path = game_path;
-    state.menu_selected = 3;
+    state.menu_selected = 4;
     let saved_profile = fs::read(&path).unwrap();
     state.profiles[0]
         .input
@@ -266,7 +267,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert!(!window.get_showing_layout_test());
     assert!(state.test_buttons.is_none());
     assert!(state.page == Page::Detail);
-    assert_eq!(state.menu_selected, 3);
+    assert_eq!(state.menu_selected, 4);
     assert_eq!(fs::read(&path).unwrap(), saved_profile);
 
     state.page = Page::Detail;
