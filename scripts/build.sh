@@ -12,6 +12,7 @@ import sys
 import time
 import uuid
 import workflow
+from workflow import confirm, log
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -21,17 +22,6 @@ except (OSError, KeyError, TypeError, ValueError) as error:
     raise SystemExit(f"Invalid {workflow.CONFIG_PATH}: {error}")
 APP = CONFIG["app"]["name"]
 DEFAULT_PORT = str(CONFIG["emulator"]["port"])
-
-COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
-
-
-def log(level, message):
-    colors = {"INFO": "36", "OK": "32", "WARN": "33", "ERROR": "31"}
-    label = f"[{level}]"
-    if COLOR:
-        label = f"\033[{colors[level]}m{label}\033[0m"
-    print(f"{label} {message}", flush=True)
-
 
 def run(args, **kwargs):
     kwargs.setdefault("check", True)
@@ -43,12 +33,6 @@ def output(args):
         [str(arg) for arg in args], text=True, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, check=False,
     )
-
-
-def confirm(message):
-    if not sys.stdin.isatty():
-        raise RuntimeError(f"{message} Confirmation requires an interactive terminal.")
-    return input(f"{message} [y/N] ").strip().lower() in ("y", "yes")
 
 
 def require_tool(name, formula=None, cask=False):

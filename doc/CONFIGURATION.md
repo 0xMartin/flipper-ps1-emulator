@@ -17,6 +17,24 @@ The `[os]` table selects the downloaded image:
 | `partition_offset` | Byte offset of the root filesystem partition. |
 | `subvolume` | Btrfs subvolume containing the Flipper OS root. |
 
+To check for the latest regular official build for the configured image
+variant and update the configuration interactively, run:
+
+```sh
+./scripts/update-os.py
+```
+
+The script displays the current and latest build numbers and asks before
+making changes. If you agree, it downloads the image, verifies its archive
+checksum against the official manifest, computes the decompressed image
+checksum, and checks the configured partition and Btrfs subvolume with a
+privileged Docker helper using a read-only mount. This requires `curl`, `zstd`,
+Docker, and several GB of free disk space. The verified disk image is cached
+under `build/os-images/`; the next emulator run will ask before importing it.
+The check confirms that FlipCTL exists at the configured location; it does not
+guarantee that the new build is otherwise compatible with the application.
+No existing Docker images are removed or updated by this script.
+
 When selecting another release, update the URL and both checksums together.
 Use the official [Flipper One full-image listing](https://dl-linux-images.flipp.dev/full-img/)
 and the per-build `manifest.json` to find image paths and published archive

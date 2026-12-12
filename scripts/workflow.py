@@ -21,6 +21,20 @@ LABEL = "org.flipper-workflow.os"
 LEGACY_IMAGE = "flipper-os-local:latest"
 
 
+def log(level, message):
+    colors = {"INFO": "36", "OK": "32", "WARN": "33", "ERROR": "31"}
+    label = f"[{level}]"
+    if sys.stdout.isatty() and "NO_COLOR" not in os.environ:
+        label = f"\033[{colors[level]}m{label}\033[0m"
+    print(f"{label} {message}", flush=True)
+
+
+def confirm(message):
+    if not sys.stdin.isatty():
+        raise RuntimeError(f"{message} Confirmation requires an interactive terminal.")
+    return input(f"{message} [y/N] ").strip().lower() in ("y", "yes")
+
+
 def load_config(path=CONFIG_PATH):
     with path.open("rb") as file:
         config = tomllib.load(file)
