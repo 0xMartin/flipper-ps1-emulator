@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/0xMartin/flipper-ps1-emulator/actions/workflows/ci.yml"><img src="https://github.com/0xMartin/flipper-ps1-emulator/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/0xMartin/flipper-ps1-emulator/releases/latest"><img src="https://img.shields.io/github/v/release/0xMartin/flipperone-ps1-emulator?display_name=tag" alt="Latest release"></a>
+  <a href="https://github.com/0xMartin/flipper-ps1-emulator/releases/latest"><img src="https://img.shields.io/github/v/release/0xMartin/flipper-ps1-emulator?display_name=tag" alt="Latest release"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust-orange?logo=rust" alt="Rust"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
 </p>
