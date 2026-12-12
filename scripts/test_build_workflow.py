@@ -137,6 +137,24 @@ class ConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "$(bad)"})
 
+    def test_cast_run_preserves_local_preview_and_security_flags(self):
+        config = workflow.workflow.load_config()
+        with patch.dict(os.environ, {"FLIPPER_CAST_ENABLED": "1", "FLIPPER_CAST_BIND": "0.0.0.0"}, clear=True), \
+             patch.object(workflow.workflow, "image_ready", return_value=True), \
+             patch.object(workflow.workflow, "deployment_args", return_value=[]), \
+             patch.object(workflow.workflow.subprocess, "run", side_effect=[
+                 subprocess.CompletedProcess([], 1), subprocess.CompletedProcess([], 0)]), \
+             patch.object(workflow.workflow, "run") as run:
+            workflow.workflow.run_emulator(config)
+        args = run.call_args_list[0].args[0]
+        for flag in ("--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"):
+            self.assertIn(flag, args)
+        self.assertEqual(args[args.index("--user") + 1], "1000:1000")
+        self.assertIn("127.0.0.1:18899:8899", args)
+        self.assertIn("0.0.0.0:18900:18900/tcp", args)
+        self.assertNotIn("--privileged", args)
+        self.assertEqual(args[args.index("--name") + 1], config["app"]["name"])
+
     def test_release_identity_changes_with_every_os_setting(self):
         config = workflow.workflow.load_config()
         original = workflow.workflow.os_image(config)

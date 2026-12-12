@@ -52,38 +52,38 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             _ => {}
         },
         Page::RemoteScreen => match key {
-                Key::Up | Key::Down => move_selection(window, state, key, 4),
-                Key::Back | Key::Escape => {
-                    state.launch_remote = false;
-                    return_to_detail_page(window, state, 6);
+            Key::Up | Key::Down => move_selection(window, state, key, 4),
+            Key::Back | Key::Escape => {
+                state.launch_remote = false;
+                return_to_detail_page(window, state, 6);
+            }
+            Key::Ok | Key::Run if state.menu_selected < 2 => {
+                state.launch_remote = true;
+                launch_selected(window, state, state.menu_selected == 0, false);
+            }
+            Key::Ok | Key::Run | Key::Left | Key::Right => {
+                if state.menu_selected == 2 {
+                    state.cast_mode = match state.cast_mode {
+                        crate::web_cast::config::TransportMode::WebSocket => {
+                            crate::web_cast::config::TransportMode::WebRtc
+                        }
+                        crate::web_cast::config::TransportMode::WebRtc => {
+                            crate::web_cast::config::TransportMode::WebSocket
+                        }
+                    };
+                } else if state.menu_selected == 3 {
+                    state.network_mode = match state.network_mode {
+                        crate::web_cast::config::NetworkMode::Lan => {
+                            crate::web_cast::config::NetworkMode::HostAp
+                        }
+                        crate::web_cast::config::NetworkMode::HostAp => {
+                            crate::web_cast::config::NetworkMode::Lan
+                        }
+                    };
                 }
-                Key::Ok | Key::Run if state.menu_selected < 2 => {
-                    state.launch_remote = true;
-                    launch_selected(window, state, state.menu_selected == 0, false);
-                }
-                Key::Ok | Key::Run | Key::Left | Key::Right => {
-                    if state.menu_selected == 2 {
-                        state.cast_mode = match state.cast_mode {
-                            crate::web_cast::config::TransportMode::WebSocket => {
-                                crate::web_cast::config::TransportMode::WebRtc
-                            }
-                            crate::web_cast::config::TransportMode::WebRtc => {
-                                crate::web_cast::config::TransportMode::WebSocket
-                            }
-                        };
-                    } else if state.menu_selected == 3 {
-                        state.network_mode = match state.network_mode {
-                            crate::web_cast::config::NetworkMode::Lan => {
-                                crate::web_cast::config::NetworkMode::HostAp
-                            }
-                            crate::web_cast::config::NetworkMode::HostAp => {
-                                crate::web_cast::config::NetworkMode::Lan
-                            }
-                        };
-                    }
-                    refresh_menu(window, state);
-                }
-                _ => {}
+                refresh_menu(window, state);
+            }
+            _ => {}
         },
         Page::Input => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 17),

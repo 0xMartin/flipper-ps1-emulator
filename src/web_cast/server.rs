@@ -107,7 +107,9 @@ pub(super) fn run(
         #[cfg(feature = "cast-webrtc")]
         let routes = if config.transport == TransportMode::WebRtc {
             routes.route("/offer", axum::routing::post(offer))
-        } else { routes };
+        } else {
+            routes
+        };
         let app = routes
             .with_state(web)
             .layer(axum::extract::DefaultBodyLimit::max(64 * 1024));
@@ -228,9 +230,14 @@ fn encode_loop(
 async fn info(State(web): State<Web>) -> Json<serde_json::Value> {
     let addresses = match web.status.lock() {
         Ok(status) => status.addresses.clone(),
-        Err(_) => { eprintln!("Cast status state is poisoned"); Vec::new() }
+        Err(_) => {
+            eprintln!("Cast status state is poisoned");
+            Vec::new()
+        }
     };
-    Json(serde_json::json!({ "mode": web.mode.label(), "time": super::timestamp(), "addresses": addresses }))
+    Json(
+        serde_json::json!({ "mode": web.mode.label(), "time": super::timestamp(), "addresses": addresses }),
+    )
 }
 
 async fn upgrade(
@@ -304,7 +311,8 @@ async fn socket_loop(mut socket: WebSocket, mut web: Web) -> Result<(), String> 
 
 fn fresh(packet: &[u8], age_limit: u64) -> bool {
     packet.get(1..9).is_some_and(|bytes| {
-        super::timestamp().saturating_sub(u64::from_le_bytes(bytes.try_into().unwrap())) <= age_limit
+        super::timestamp().saturating_sub(u64::from_le_bytes(bytes.try_into().unwrap()))
+            <= age_limit
     })
 }
 
@@ -322,62 +330,90 @@ async fn offer(
             eprintln!("WebRTC signaling failed: {error}");
             (StatusCode::BAD_REQUEST, error).into_response()
         }
+    }
+}
 
-        #[cfg(test)]
-        mod tests {
-            use super::*;
-            use crate::web_cast::config::NetworkMode;
-            use crate::web_cast::Session;
-            use futures_util::{SinkExt, StreamExt};
-            use std::io::{Read, Write};
-            use std::net::{Ipv4Addr, TcpStream};
-            use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message as ClientMessage};
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::web_cast::config::NetworkMode;
+    use crate::web_cast::Session;
+    use futures_util::{SinkExt, StreamExt};
+    use std::io::{Read, Write};
+    use std::net::{Ipv4Addr, TcpStream};
+    use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message as ClientMessage};
 
-            fn config(mode: TransportMode, port: u16) -> Config {
-                Config { transport: mode, network: NetworkMode::Lan, bind: Ipv4Addr::LOCALHOST,
-                    advertised: Some(Ipv4Addr::LOCALHOST), port, udp_port: 18901, width: 320, fps: 60 }
-            }
+    fn config(mode: TransportMode, port: u16) -> Config {
+        Config {
+            transport: mode,
+            network: NetworkMode::Lan,
+            bind: Ipv4Addr::LOCALHOST,
+            advertised: Some(Ipv4Addr::LOCALHOST),
+            port,
+            udp_port: 18901,
+            width: 320,
+            fps: 60,
+        }
+    }
 
-            fn frame(capture: &Capture, color: u32) {
-                capture.video.push(Video {
-                    frame: crate::emulation::libretro::Frame { pixels: color.to_ne_bytes().repeat(320 * 240),
-                        width: 320, height: 240, pitch: 1280, format: 1 },
-                    timestamp: super::super::timestamp(),
-                });
-            }
+    fn frame(capture: &Capture, color: u32) {
+        capture.video.push(Video {
+            frame: crate::emulation::libretro::Frame {
+                pixels: color.to_ne_bytes().repeat(320 * 240),
+                width: 320,
+                height: 240,
+                pitch: 1280,
+                format: 1,
+            },
+            timestamp: super::super::timestamp(),
+        });
+    }
 
-            #[test]
-            fn embedded_http_and_session_stop_release_the_port() {
-                let capture = Arc::new(Capture::default());
-                let mut session = Session::start(config(TransportMode::WebSocket, 0), capture.clone()).unwrap();
-                let url = session.status().unwrap().addresses[0].clone();
-                let address = url.trim_start_matches("http://").trim_end_matches('/');
-                let mut client = TcpStream::connect(address).unwrap();
-                client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-                client.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").unwrap();
-                let mut response = String::new();
-                client.read_to_string(&mut response).unwrap();
-                assert!(response.starts_with("HTTP/1.1 200"));
-                assert!(response.contains("Enable audio"));
-                assert!(!response.contains("https://"));
-                capture.audio.push(Pcm { samples: vec![0; 1470], rate: 44100, timestamp: super::super::timestamp() });
-                frame(&capture, 0xff0000);
-                let start = Instant::now();
-                session.stop().unwrap();
-                assert!(start.elapsed() < Duration::from_secs(2));
-                assert!(!capture.active.load(Ordering::Acquire));
-                assert!(capture.audio.pop().is_none());
-                assert!(capture.video.pop().is_none());
-                assert!(TcpStream::connect(address).is_err());
-            }
+    #[test]
+    fn embedded_http_and_session_stop_release_the_port() {
+        let capture = Arc::new(Capture::default());
+        let mut session =
+            Session::start(config(TransportMode::WebSocket, 0), capture.clone()).unwrap();
+        let url = session.status().unwrap().addresses[0].clone();
+        let address = url.trim_start_matches("http://").trim_end_matches('/');
+        let mut client = TcpStream::connect(address).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        client
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200"));
+        assert!(response.contains("Enable audio"));
+        assert!(!response.contains("https://"));
+        capture.audio.push(Pcm {
+            samples: vec![0; 1470],
+            rate: 44100,
+            timestamp: super::super::timestamp(),
+        });
+        frame(&capture, 0xff0000);
+        let start = Instant::now();
+        session.stop().unwrap();
+        assert!(start.elapsed() < Duration::from_secs(2));
+        assert!(!capture.active.load(Ordering::Acquire));
+        assert!(capture.audio.pop().is_none());
+        assert!(capture.video.pop().is_none());
+        assert!(TcpStream::connect(address).is_err());
+    }
 
-            #[test]
-            fn slow_websocket_viewer_is_disconnected_instead_of_buffering_frames() {
-                let capture = Arc::new(Capture::default());
-                let mut session = Session::start(config(TransportMode::WebSocket, 0), capture.clone()).unwrap();
-                let url = session.status().unwrap().addresses[0].clone();
-                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-                runtime.block_on(async {
+    #[test]
+    fn slow_websocket_viewer_is_disconnected_instead_of_buffering_frames() {
+        let capture = Arc::new(Capture::default());
+        let mut session =
+            Session::start(config(TransportMode::WebSocket, 0), capture.clone()).unwrap();
+        let url = session.status().unwrap().addresses[0].clone();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
                     let ws_url = url.replacen("http://", "ws://", 1) + "ws";
                     let mut request = ws_url.clone().into_client_request().unwrap();
                     request.headers_mut().insert("Origin", url.trim_end_matches('/').parse().unwrap());
@@ -401,37 +437,51 @@ async fn offer(
                     foreign.headers_mut().insert("Origin", "http://untrusted.invalid".parse().unwrap());
                     assert!(tokio_tungstenite::connect_async(foreign).await.is_err());
                 });
-                session.stop().unwrap();
-            }
+        session.stop().unwrap();
+    }
 
-            #[test]
-            #[ignore = "30-second live embedded viewer for manual browser validation on TCP 18900"]
-            fn browser_websocket_preview() {
-                browser_preview(TransportMode::WebSocket);
-            }
+    #[test]
+    #[ignore = "30-second live embedded viewer for manual browser validation on TCP 18900"]
+    fn browser_websocket_preview() {
+        browser_preview(TransportMode::WebSocket);
+    }
 
-            #[cfg(feature = "cast-webrtc")]
-            #[test]
-            #[ignore = "30-second live WebRTC viewer; requires TCP 18900 and UDP 18901 publication"]
-            fn browser_webrtc_preview() {
-                browser_preview(TransportMode::WebRtc);
-            }
+    #[cfg(feature = "cast-webrtc")]
+    #[test]
+    #[ignore = "30-second live WebRTC viewer; requires TCP 18900 and UDP 18901 publication"]
+    fn browser_webrtc_preview() {
+        browser_preview(TransportMode::WebRtc);
+    }
 
-            fn browser_preview(mode: TransportMode) {
-                let mut config = Config::from_env(mode, NetworkMode::Lan).unwrap();
-                config.width = 320;
-                let capture = Arc::new(Capture::default());
-                let mut session = Session::start(config, capture.clone()).unwrap();
-                let start = Instant::now();
-                while start.elapsed() < Duration::from_secs(30) {
-                    frame(&capture, if (start.elapsed().as_millis() / 500) % 2 == 0 { 0xff0000 } else { 0x00ff00 });
-                    capture.audio.push(Pcm { samples: (0..1470).map(|i| ((i / 2) as f64 / 44100.0 * 440.0 * std::f64::consts::TAU).sin().mul_add(1000.0, 0.0) as i16).collect(),
-                        rate: 44100, timestamp: super::super::timestamp() });
-                    std::thread::sleep(Duration::from_millis(16));
-                }
-                assert!(session.status().unwrap().error.is_none());
-                session.stop().unwrap();
-            }
+    fn browser_preview(mode: TransportMode) {
+        let mut config = Config::from_env(mode, NetworkMode::Lan).unwrap();
+        config.width = 320;
+        let capture = Arc::new(Capture::default());
+        let mut session = Session::start(config, capture.clone()).unwrap();
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(30) {
+            frame(
+                &capture,
+                if (start.elapsed().as_millis() / 500) % 2 == 0 {
+                    0xff0000
+                } else {
+                    0x00ff00
+                },
+            );
+            capture.audio.push(Pcm {
+                samples: (0..1470)
+                    .map(|i| {
+                        ((i / 2) as f64 / 44100.0 * 440.0 * std::f64::consts::TAU)
+                            .sin()
+                            .mul_add(1000.0, 0.0) as i16
+                    })
+                    .collect(),
+                rate: 44100,
+                timestamp: super::super::timestamp(),
+            });
+            std::thread::sleep(Duration::from_millis(16));
         }
+        assert!(session.status().unwrap().error.is_none());
+        session.stop().unwrap();
     }
 }

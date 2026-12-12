@@ -108,7 +108,10 @@ impl Session {
         listener
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
-        let actual_port = listener.local_addr().map_err(|error| error.to_string())?.port();
+        let actual_port = listener
+            .local_addr()
+            .map_err(|error| error.to_string())?
+            .port();
         let status = Arc::new(Mutex::new(Status {
             addresses: addresses
                 .into_iter()

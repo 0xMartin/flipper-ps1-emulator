@@ -240,6 +240,7 @@ pub(super) fn poll_game(window: &GameWindow, state: &Rc<RefCell<State>>) {
             }
         }
         Some(Status::SaveFailed(error)) => {
+            disconnect_cast(window, &mut state);
             state.phase = Phase::SaveFailed;
             window.set_message(format!("Save failed: {error}\nBack: retry  Esc: discard").into());
         }
