@@ -21,7 +21,7 @@ TV/browser viewer while Flipper One displays live controller diagnostics and
 system telemetry. Standard builds include both transports: WebSocket is the
 default selection, and WebRTC uses H.264/Opus over local UDP/RTP.
 Choose LAN or a Linux NetworkManager Host AP.
-Disconnect returns to local gameplay without ending the session.
+Choose native or enhanced 2x rendering; Back saves and stops the game and stream.
 See [remote-screen usage](doc/USAGE.md#play-on-remote-screen) and
 [opt-in Docker LAN testing](doc/DOCKER.md#remote-screen-lan-testing).
 

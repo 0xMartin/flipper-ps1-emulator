@@ -160,6 +160,7 @@ mod tests {
             let config = Config::from_env(
                 super::super::config::TransportMode::WebSocket,
                 NetworkMode::HostAp,
+                super::super::config::ResolutionPreset::Native,
             )
             .unwrap();
             let error = Network::start(&config).err().unwrap();
