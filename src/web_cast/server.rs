@@ -477,7 +477,7 @@ mod tests {
         while start.elapsed() < Duration::from_secs(120) {
             frame(
                 &capture,
-                if (start.elapsed().as_millis() / 500) % 2 == 0 {
+                if (start.elapsed().as_millis() / 500).is_multiple_of(2) {
                     0xff0000
                 } else {
                     0x00ff00

@@ -90,6 +90,19 @@ struct State {
     cast_ptt: bool,
 }
 
+impl Drop for State {
+    /// Waits for owned cast teardown before the application process exits.
+    fn drop(&mut self) {
+        if let Some(cleanup) = self.cast_cleanup.take() {
+            match cleanup.join() {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => eprintln!("Remote Screen teardown: {error}"),
+                Err(_) => eprintln!("Remote Screen teardown thread panicked"),
+            }
+        }
+    }
+}
+
 /// Creates the Slint window, wires input and polling, and runs the event loop.
 ///
 /// `paths` supplies the emulator core, ROM library, BIOS, and save directories.
@@ -143,19 +156,6 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     window.on_disconnect_cast(move || {
         if let Some(window) = cast_window.upgrade() {
             session::disconnect_cast(&window, &mut cast_state.borrow_mut());
-        }
-
-        impl Drop for State {
-            /// Waits for owned cast teardown before the application process exits.
-            fn drop(&mut self) {
-                if let Some(cleanup) = self.cast_cleanup.take() {
-                    match cleanup.join() {
-                        Ok(Ok(())) => {}
-                        Ok(Err(error)) => eprintln!("Remote Screen teardown: {error}"),
-                        Err(_) => eprintln!("Remote Screen teardown thread panicked"),
-                    }
-                }
-            }
         }
     });
 

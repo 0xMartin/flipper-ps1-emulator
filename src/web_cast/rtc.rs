@@ -360,7 +360,7 @@ struct Resampler {
 
 impl Resampler {
     fn push(&mut self, audio: Pcm) -> Result<Vec<Vec<i16>>, String> {
-        if !(1000..=384000).contains(&audio.rate) || audio.samples.len() % 2 != 0 {
+        if !(1000..=384000).contains(&audio.rate) || !audio.samples.len().is_multiple_of(2) {
             return Err("Invalid WebRTC PCM audio".into());
         }
         if self.rate != audio.rate {

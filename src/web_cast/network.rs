@@ -59,15 +59,13 @@ impl Network {
             return Err(error);
         }
         // NetworkManager hotspot profiles otherwise persist and may auto-activate later.
-        if let Err(error) = nmcli(&[
+        nmcli(&[
             "connection",
             "modify",
             &connection,
             "connection.autoconnect",
             "no",
-        ]) {
-            return Err(error);
-        }
+        ])?;
         Ok(network)
     }
 
