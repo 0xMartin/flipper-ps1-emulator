@@ -24,7 +24,7 @@ BIOS files, and games are supplied separately and are not included.
 > The application has only been tested in the Docker-based preview so far.
 > It has not yet been tested on a physical Flipper One device.
 
-See the [Flipper PS1 video test](https://youtu.be/SJkbUnuZO4I) for a short
+See the [Flipper PS1 video test](https://youtu.be/vWg6OyE4HEo) for a short
 demonstration.
 
 ## Build and preview
