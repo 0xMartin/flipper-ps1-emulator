@@ -34,6 +34,10 @@ The builder image and Cargo download/target caches are kept by Docker and in
 the project's ignored `build/` directory, respectively. Repeated builds reuse
 these caches when possible.
 
+To check for a newer Flipper OS image, run `./scripts/update-os.py`.
+See [OS configuration](CONFIGURATION.md#flipper-os-release) for the download,
+verification, and import details.
+
 ## Build and launch the local preview
 
 ```sh

@@ -51,7 +51,7 @@ app and launches a local FlipCTL preview in Docker.
 
 ## Contributing
 
-Pull requests are welcome. Please read the [contribution guide](CONTRIBUTE.md)
+Pull requests are welcome. Please read the [contribution guide](CONTRIBUTING.md)
 before submitting changes.
 
 ## License

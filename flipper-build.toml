@@ -1,10 +1,10 @@
 # To change releases, update the URL and both SHA-256 values together.
 [os]
-url = "https://dl-linux-images.flipp.dev/full-img/2515/debian-512-sige5-2515.img.zst"
-archive_sha256 = "337737f7ab6d6898a77e88f7d52ee0843c2f4708743d6287afbecaf4f5b9369f"
-image_sha256 = "d2ad7e593dbf6c5cf96cdb1ab36f3e8c5ce914d682231a0e9259a6f4ba507210"
+url = "https://dl-linux-images.flipp.dev/full-img/2520/debian-512-sige5-2520.img.zst"
+archive_sha256 = "eb46d5fab7810cb3111aeb421edc32e2b817e4e07ef4936d3bc4b89977df96fe"
+image_sha256 = "dfd83a6f2b3f4638805a7bbd355f3d932645421ba6e0635cac8ea10eff016eb1"
 partition_offset = 67108864
-subvolume = "@Minimal"
+subvolume = "@Basic"
 
 [app]
 name = "flipper-ps1"

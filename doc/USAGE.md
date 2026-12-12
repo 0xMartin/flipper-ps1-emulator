@@ -27,7 +27,7 @@ overrides.
 > [!TIP]
 > Run `./scripts/build.sh --emulator` to build and start the Docker preview.
 > The workflow automatically mounts the repository's `roms/` and `system/`
-> directories, plus `saves/flipper-ps1/`, into the emulated Flipper OS. It
+> directories, plus `saves/`, into the emulated Flipper OS. It
 > also mounts the configured PS1 core from `build/cores/`; no manual copying
 > into the container is needed.
 
