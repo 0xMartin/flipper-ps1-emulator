@@ -52,6 +52,10 @@ save directory.
 
 ## Controls and settings
 
+Use the small **Back/Esc** button at the bottom left to return from the game
+page to the library, or from input, save, and display settings to the game page.
+These menus do not include a separate Back row.
+
 The game page provides per-game input, display, and save settings. Select a
 control in the input editor, press **OK** or **Run**, then press the physical
 key to bind. Hold **PTT** while pressing a key to bind the modifier layer.

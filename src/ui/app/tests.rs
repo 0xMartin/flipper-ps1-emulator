@@ -100,7 +100,36 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.page = Page::Detail;
     refresh_menu(&window, &mut state);
     assert_eq!(window.get_breadcrumb().as_str(), "> Game");
+    let original_game_path = state.games[0].path.clone();
+    state.games[0].path = state.paths.roms.join("game.cue");
+    for key in [Key::Back, Key::Escape] {
+        for (page, count, return_selection) in [
+            (Page::Detail, 6, None),
+            (Page::Input, 17, Some(2)),
+            (Page::Saves, 4, Some(4)),
+            (Page::Display, 4, Some(5)),
+        ] {
+            state.page = page;
+            state.menu_selected = count - 1;
+            refresh_menu(&window, &mut state);
+            let rows = menu_rows(&state).unwrap();
+            assert_eq!(rows.len(), count);
+            assert!(rows.iter().all(|row| !row.label.starts_with("Back")));
+            handle_menu_key(&window, &mut state, Key::Down);
+            assert_eq!(state.menu_selected, count - 1);
+            handle_menu_key(&window, &mut state, key);
+            if let Some(selection) = return_selection {
+                assert!(state.page == Page::Detail);
+                assert_eq!(state.menu_selected, selection);
+            } else {
+                assert!(state.page == Page::Library);
+                assert_eq!(state.menu_selected, state.selected);
+            }
+        }
+    }
+    state.games[0].path = original_game_path;
     state.page = Page::Input;
+    state.menu_selected = 3;
 
     handle_menu_key(&window, &mut state, Key::View);
     assert!(state.page == Page::ConfirmInputReset);

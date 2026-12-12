@@ -31,7 +31,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             _ => {}
         },
         Page::Detail => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 7),
+            Key::Up | Key::Down => move_selection(window, state, key, 6),
             Key::Back | Key::Escape => {
                 state.page = Page::Library;
                 state.menu_selected = state.selected;
@@ -44,17 +44,12 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 3 => start_layout_test(window, state),
                 4 => enter_page(window, state, Page::Saves),
                 5 => enter_page(window, state, Page::Display),
-                6 => {
-                    state.page = Page::Library;
-                    state.menu_selected = state.selected;
-                    refresh_menu(window, state);
-                }
                 _ => {}
             },
             _ => {}
         },
         Page::Input => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 18),
+            Key::Up | Key::Down => move_selection(window, state, key, 17),
             Key::Back | Key::Escape => return_to_detail_page(window, state, 2),
             Key::Ok | Key::Run if state.menu_selected < 16 => {
                 state.capture_target = Some(state.menu_selected);
@@ -63,9 +58,6 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 refresh_menu(window, state);
             }
             Key::Ok | Key::Run if state.menu_selected == 16 => confirm_input_reset(window, state),
-            Key::Ok | Key::Run if state.menu_selected == 17 => {
-                return_to_detail_page(window, state, 2);
-            }
             Key::View => confirm_input_reset(window, state),
             Key::Edit if state.menu_selected < 16 => {
                 let old = state.profiles[state.selected];
@@ -114,27 +106,21 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             _ => {}
         },
         Page::Display => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 5),
+            Key::Up | Key::Down => move_selection(window, state, key, 4),
             Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
             Key::Edit => reset_display(window, state),
             Key::Left | Key::Right if state.menu_selected < 4 => {
                 adjust_display(window, state, key == Key::Right);
             }
-            Key::Ok | Key::Run if state.menu_selected == 4 => {
-                return_to_detail_page(window, state, 5);
-            }
             _ => {}
         },
         Page::Saves => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 5),
+            Key::Up | Key::Down => move_selection(window, state, key, 4),
             Key::Back | Key::Escape => return_to_detail_page(window, state, 4),
             Key::Ok | Key::Run if state.menu_selected == 3 => {
                 state.page = Page::ConfirmDelete;
                 state.menu_selected = 0;
                 refresh_menu(window, state);
-            }
-            Key::Ok | Key::Run if state.menu_selected == 4 => {
-                return_to_detail_page(window, state, 4);
             }
             _ => {}
         },
@@ -260,7 +246,6 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 row("Test layout", ""),
                 row("Manage saves", ""),
                 row("Display settings", ""),
-                row("Back to Games", ""),
             ]
         }
         Page::Input => {
@@ -271,7 +256,6 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 .map(|(index, label)| row(label, &profile.input.binding_label(index)))
                 .collect::<Vec<_>>();
             rows.push(row("Restore default layout", ""));
-            rows.push(row("Back to game", ""));
             rows
         }
         Page::ConfirmInputReset => vec![row("Cancel", ""), row("Reset input layout", "")],
@@ -294,7 +278,6 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 adjustable_row("Contrast", settings.contrast, 0.5, 2.0),
                 adjustable_row("Brightness", settings.brightness, -0.25, 0.25),
                 adjustable_row("Sharpen", settings.sharpen, 0.0, 1.5),
-                row("Back to game", ""),
             ]
         }
         Page::Saves => {
@@ -307,7 +290,6 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                     &state.profiles[state.selected].last_played_label(),
                 ),
                 row("Delete saves...", ""),
-                row("Back to game", ""),
             ]
         }
         Page::ConfirmDelete => vec![row("Delete SRAM + save state", ""), row("Cancel", "")],
