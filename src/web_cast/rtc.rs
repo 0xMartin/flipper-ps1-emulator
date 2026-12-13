@@ -358,8 +358,9 @@ impl Encoder {
     }
 }
 
-impl CastTransport for Encoder {
-    fn video(&mut self, video: Video) -> Result<(), String> {
+impl Encoder {
+    /// Encodes `video` to H.264, returning the bitstream and its RTP duration.
+    fn encode_video(&mut self, video: &Video) -> Result<(Vec<u8>, Duration), String> {
         let (pixels, width, height) = super::video::rgb(&video.frame, self.width)?;
         let yuv = openh264::formats::YUVBuffer::from_rgb_source(
             openh264::formats::RgbSliceU8::new(&pixels, (width as usize, height as usize)),
@@ -382,6 +383,13 @@ impl CastTransport for Encoder {
                 Duration::from_millis(video.timestamp.saturating_sub(previous).clamp(1, 100))
             })
             .unwrap_or_else(|| Duration::from_secs_f64(1.0 / self.fps as f64));
+        Ok((bytes, duration))
+    }
+}
+
+impl CastTransport for Encoder {
+    fn video(&mut self, video: Video) -> Result<(), String> {
+        let (bytes, duration) = self.encode_video(&video)?;
         if !bytes.is_empty() && !self.write(&self.rtc.video, bytes, duration, 0)? {
             self.rtc.keyframe.store(true, Ordering::Release);
         }
