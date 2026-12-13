@@ -188,6 +188,37 @@ pub(super) fn run(
     })
 }
 
+/// Enforces the configured stream frame-rate cap without delaying frames that are
+/// already within it. Frames due later are held (newer ones replace them), never lost.
+struct VideoPacer {
+    interval: Duration,
+    slack: Duration,
+    next_due: Option<Instant>,
+}
+
+impl VideoPacer {
+    /// Paces to `fps`, tolerating a quarter-interval of source jitter.
+    fn new(fps: u32) -> Self {
+        let interval = Duration::from_secs_f64(1.0 / fps as f64);
+        Self {
+            interval,
+            slack: interval / 4,
+            next_due: None,
+        }
+    }
+
+    /// Returns whether a frame may be encoded at `now`.
+    fn ready(&self, now: Instant) -> bool {
+        self.next_due.is_none_or(|due| now + self.slack >= due)
+    }
+
+    /// Records an encode at `now`, keeping the average rate at the cap.
+    fn mark(&mut self, now: Instant) {
+        let grid = self.next_due.unwrap_or(now) + self.interval;
+        self.next_due = Some(grid.max(now + self.interval - self.slack));
+    }
+}
+
 fn encode_loop(
     mut transport: Box<dyn CastTransport>,
     capture: &Capture,
@@ -195,18 +226,23 @@ fn encode_loop(
     stop: &AtomicBool,
     fps: u32,
 ) -> Result<(), String> {
-    let interval = Duration::from_secs_f64(1.0 / fps as f64);
-    let mut next_frame = Instant::now();
+    let mut pacer = VideoPacer::new(fps);
+    let mut pending = None;
     let mut next_telemetry = Instant::now();
     let mut telemetry = super::telemetry::Telemetry::default();
     while !stop.load(Ordering::Acquire) {
-        if Instant::now() >= next_frame {
-            if let Some(frame) = capture.video.pop() {
-                if super::timestamp().saturating_sub(frame.timestamp) <= 100 {
-                    transport.video(frame)?;
-                }
+        // Poll every iteration: an interval gate here delays frames by a varying
+        // 0..interval, which shows up as judder with a zero-delay receiver.
+        if let Some(frame) = capture.video.pop() {
+            pending = Some(frame);
+        }
+        let now = Instant::now();
+        if pending.is_some() && pacer.ready(now) {
+            let frame: Video = pending.take().unwrap();
+            if super::timestamp().saturating_sub(frame.timestamp) <= 100 {
+                pacer.mark(now);
+                transport.video(frame)?;
             }
-            next_frame = Instant::now() + interval;
         }
         if let Some(audio) = capture.audio.pop() {
             if super::timestamp().saturating_sub(audio.timestamp) <= 100 {
@@ -223,7 +259,7 @@ fn encode_loop(
             status.dropped_audio = capture.audio.dropped();
             next_telemetry = Instant::now() + Duration::from_secs(1);
         }
-        std::thread::sleep(Duration::from_millis(2));
+        std::thread::sleep(Duration::from_millis(1));
     }
     Ok(())
 }
@@ -653,6 +689,77 @@ mod tests {
             .unwrap()
             .is_none());
         assert!(audio_packet([chunk(0, 0, 0, now)]).is_err());
+    }
+
+    /// Simulates 1 ms polling of `frames` (arrival ms) and returns encode times.
+    fn paced(fps: u32, frames: &[f64], until: u32) -> Vec<f64> {
+        let start = Instant::now();
+        let mut pacer = VideoPacer::new(fps);
+        let (mut pending, mut next, mut encoded) = (None, 0, Vec::new());
+        for ms in 0..=until {
+            while next < frames.len() && frames[next] <= ms as f64 {
+                pending = Some(frames[next]);
+                next += 1;
+            }
+            let now = start + Duration::from_millis(ms.into());
+            if pending.is_some() && pacer.ready(now) {
+                pacer.mark(now);
+                encoded.push(pending.take().unwrap());
+            }
+        }
+        encoded
+    }
+
+    #[test]
+    fn video_pacer_never_delays_or_loses_frames_within_the_cap() {
+        // Jittery 30 FPS source under the default 60 FPS cap: all sent on arrival.
+        let jittery = [0.0, 31.0, 66.0, 99.0, 134.0, 165.0];
+        assert_eq!(paced(60, &jittery, 200), jittery);
+        // A burst followed by silence: the last frame still goes out, within a frame.
+        let burst = paced(60, &[0.0, 3.0, 6.0], 40);
+        assert_eq!(burst.last(), Some(&6.0));
+        // A 30 FPS cap on a 60 Hz source keeps the average rate at the cap.
+        let source: Vec<_> = (0..120)
+            .map(|i| (i as f64 * 1000.0 / 60.0).ceil())
+            .collect();
+        let count = paced(30, &source, 2000).len();
+        assert!((58..=62).contains(&count), "{count} frames in 2 s");
+    }
+
+    #[test]
+    fn encoder_picks_up_frames_without_interval_dependent_delay() {
+        struct Record(Arc<Mutex<Vec<u64>>>);
+        impl CastTransport for Record {
+            fn video(&mut self, video: Video) -> Result<(), String> {
+                let delay = super::super::timestamp().saturating_sub(video.timestamp);
+                self.0.lock().unwrap().push(delay);
+                Ok(())
+            }
+            fn audio(&mut self, _: Pcm) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let capture = Arc::new(Capture::default());
+        let delays = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let status = Arc::new(Mutex::new(Status::default()));
+        let worker = {
+            let (capture, delays, stop) = (capture.clone(), delays.clone(), stop.clone());
+            std::thread::spawn(move || {
+                encode_loop(Box::new(Record(delays)), &capture, &status, &stop, 60)
+            })
+        };
+        // A 30 FPS game sweeps every phase of a 60 Hz polling interval.
+        for _ in 0..40 {
+            frame(&capture, 0);
+            std::thread::sleep(Duration::from_micros(33_333));
+        }
+        stop.store(true, Ordering::Release);
+        worker.join().unwrap().unwrap();
+        let delays = delays.lock().unwrap();
+        assert!(delays.len() >= 38, "Frames lost: {}", delays.len());
+        let max = *delays.iter().max().unwrap();
+        assert!(max <= 8, "Frame pick-up delay up to {max} ms: {delays:?}");
     }
 
     #[test]
