@@ -5,6 +5,7 @@ use super::display::{Pipeline, Settings};
 use super::input::{Buttons, InputLayout};
 use super::libretro::Core;
 use crate::games::save::SavePaths;
+use crate::web_cast::{self, Capture, Pcm, Video};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -32,6 +33,10 @@ pub struct Paths {
     pub display: Settings,
     /// Whether a saved serialized state should be restored alongside SRAM.
     pub resume: bool,
+    /// Optional raw media capture; inactive sessions do not clone or queue media.
+    pub capture: Option<Arc<Capture>>,
+    /// Explicit core options applied before initialization; empty for local play.
+    pub core_options: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -70,6 +75,23 @@ pub struct Game {
 }
 
 impl Game {
+    /// Creates an idle handle for UI input tests without loading a core or SDL.
+    #[cfg(test)]
+    pub(crate) fn input_test() -> (Self, Arc<AtomicBool>) {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (commands, _) = mpsc::channel();
+        (
+            Self {
+                buttons: Arc::new(Mutex::new(Buttons::with_layout(InputLayout::default()))),
+                updates: Arc::new(Mutex::new(Update::default())),
+                stop: stop.clone(),
+                commands,
+                worker: None,
+            },
+            stop,
+        )
+    }
+
     /// Starts the emulation thread and returns its shared UI handle.
     ///
     /// Loading failures are reported by the worker as status updates or during
@@ -165,7 +187,13 @@ fn run(
     stop: &AtomicBool,
     commands: &Receiver<Command>,
 ) -> Result<(), String> {
-    let mut core = Core::load(&paths.core, &paths.rom, &paths.system, &paths.saves)?;
+    let mut core = Core::load(
+        &paths.core,
+        &paths.rom,
+        &paths.system,
+        &paths.saves,
+        &paths.core_options,
+    )?;
     let saves = SavePaths::new(
         &paths.rom,
         &paths.roms,
@@ -177,27 +205,71 @@ fn run(
     let pipeline = Pipeline::new(paths.display)?;
     let mut frame_time = Duration::from_secs_f64(1.0 / core.fps);
     let mut next = Instant::now();
+    let mut sample_index = 0_u64;
+    let mut restore_remote_options = paths.capture.is_some() && !paths.core_options.is_empty();
     while !stop.load(Ordering::Acquire) {
+        if restore_remote_options
+            && paths
+                .capture
+                .as_ref()
+                .is_none_or(|capture| !capture.active.load(Ordering::Acquire))
+        {
+            core.restore_options()?;
+            restore_remote_options = false;
+        }
         let input = buttons
             .lock()
             .map_err(|_| "preview input state is poisoned")?
             .consume();
         let result = core.run_frame(input)?;
+        let captured_at = web_cast::timestamp();
         if let Some(timing) = result.timing {
             if timing.sample_rate.round() != core.sample_rate.round() {
                 audio.configure(timing.sample_rate)?;
+                sample_index = 0;
             }
             core.sample_rate = timing.sample_rate;
             core.fps = timing.fps;
             frame_time = Duration::from_secs_f64(1.0 / timing.fps);
         }
+        let casting = paths
+            .capture
+            .as_ref()
+            .is_some_and(|capture| capture.active.load(Ordering::Acquire));
+        audio.set_muted(casting);
         audio.submit(&result.audio)?;
+        if casting && !result.audio.is_empty() {
+            if let Some(capture) = &paths.capture {
+                let limit = core.sample_rate.round() as usize / 20 * 2;
+                let start = result.audio.len().saturating_sub(limit) & !1;
+                capture.audio.push(Pcm {
+                    samples: result.audio[start..].to_vec(),
+                    rate: core.sample_rate.round() as u32,
+                    timestamp: captured_at,
+                    sample_index: sample_index
+                        .checked_add((start / 2) as u64)
+                        .ok_or("Core audio clock overflow")?,
+                });
+            }
+        }
+        sample_index = sample_index
+            .checked_add((result.audio.len() / 2) as u64)
+            .ok_or("Core audio clock overflow")?;
         if let Some(frame) = result.video {
             let pixels = pipeline.process(&frame)?;
             let mut update = updates
                 .lock()
                 .map_err(|_| "preview update state is poisoned")?;
             update.frame = Some(pixels);
+            drop(update);
+            if casting {
+                if let Some(capture) = &paths.capture {
+                    capture.video.push(Video {
+                        frame,
+                        timestamp: captured_at,
+                    });
+                }
+            }
         }
         if result.shutdown {
             break;

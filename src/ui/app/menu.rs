@@ -31,26 +31,72 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             _ => {}
         },
         Page::Detail => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 6),
+            Key::Up | Key::Down => move_selection(window, state, key, 7),
             Key::Back | Key::Escape => {
                 state.page = Page::Library;
                 state.menu_selected = state.selected;
                 refresh_menu(window, state);
             }
             Key::Ok | Key::Run => match state.menu_selected {
-                0 => launch_selected(window, state, true, false),
-                1 => launch_selected(window, state, false, false),
-                2 => enter_page(window, state, Page::Input),
-                3 => start_layout_test(window, state),
-                4 => enter_page(window, state, Page::Saves),
-                5 => enter_page(window, state, Page::Display),
+                0 | 1 => {
+                    state.launch_remote = false;
+                    launch_selected(window, state, state.menu_selected == 0, false);
+                }
+                2 => enter_page(window, state, Page::RemoteScreen),
+                3 => enter_page(window, state, Page::Input),
+                4 => start_layout_test(window, state),
+                5 => enter_page(window, state, Page::Saves),
+                6 => enter_page(window, state, Page::Display),
                 _ => {}
             },
             _ => {}
         },
+        Page::RemoteScreen => match key {
+            Key::Up | Key::Down => move_selection(window, state, key, 5),
+            Key::Back | Key::Escape => {
+                state.launch_remote = false;
+                return_to_detail_page(window, state, 2);
+            }
+            Key::Ok | Key::Run if state.menu_selected < 2 => {
+                state.launch_remote = true;
+                launch_selected(window, state, state.menu_selected == 0, false);
+            }
+            Key::Ok | Key::Run | Key::Left | Key::Right => {
+                if state.menu_selected == 2 {
+                    state.cast_mode = match state.cast_mode {
+                        crate::web_cast::config::TransportMode::WebSocket => {
+                            crate::web_cast::config::TransportMode::WebRtc
+                        }
+                        crate::web_cast::config::TransportMode::WebRtc => {
+                            crate::web_cast::config::TransportMode::WebSocket
+                        }
+                    };
+                } else if state.menu_selected == 3 {
+                    state.network_mode = match state.network_mode {
+                        crate::web_cast::config::NetworkMode::Lan => {
+                            crate::web_cast::config::NetworkMode::HostAp
+                        }
+                        crate::web_cast::config::NetworkMode::HostAp => {
+                            crate::web_cast::config::NetworkMode::Lan
+                        }
+                    };
+                } else if state.menu_selected == 4 {
+                    state.cast_resolution = match state.cast_resolution {
+                        crate::web_cast::config::ResolutionPreset::Native => {
+                            crate::web_cast::config::ResolutionPreset::Enhanced
+                        }
+                        crate::web_cast::config::ResolutionPreset::Enhanced => {
+                            crate::web_cast::config::ResolutionPreset::Native
+                        }
+                    };
+                }
+                refresh_menu(window, state);
+            }
+            _ => {}
+        },
         Page::Input => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 17),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 2),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 3),
             Key::Ok | Key::Run if state.menu_selected < 16 => {
                 state.capture_target = Some(state.menu_selected);
                 state.capture_ptt = false;
@@ -91,11 +137,9 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 let count = state.launch_lines.len() + 1 + usize::from(state.launch_can_continue);
                 move_selection(window, state, key, count);
             }
-            Key::Back | Key::Escape => {
-                return_to_detail_page(window, state, usize::from(!state.launch_resume))
-            }
+            Key::Back | Key::Escape => return_from_launch_check(window, state),
             Key::Ok | Key::Run if state.menu_selected == state.launch_lines.len() => {
-                return_to_detail_page(window, state, usize::from(!state.launch_resume));
+                return_from_launch_check(window, state);
             }
             Key::Ok | Key::Run
                 if state.launch_can_continue
@@ -107,7 +151,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Display => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 6),
             Key::Edit => reset_display(window, state),
             Key::Left | Key::Right if state.menu_selected < 4 => {
                 adjust_display(window, state, key == Key::Right);
@@ -116,7 +160,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Saves => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 4),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
             Key::Ok | Key::Run if state.menu_selected == 3 => {
                 state.page = Page::ConfirmDelete;
                 state.menu_selected = 0;
@@ -141,6 +185,17 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             }
             _ => {}
         },
+    }
+}
+
+/// Returns a launch warning to the originating local or remote setup page.
+fn return_from_launch_check(window: &GameWindow, state: &mut State) {
+    if state.launch_remote {
+        state.page = Page::RemoteScreen;
+        state.menu_selected = usize::from(!state.launch_resume);
+        refresh_menu(window, state);
+    } else {
+        return_to_detail_page(window, state, usize::from(!state.launch_resume));
     }
 }
 
@@ -218,6 +273,7 @@ pub(super) fn refresh_menu(window: &GameWindow, state: &mut State) {
     window.set_button_labels(button_labels(state.page));
     window.set_showing_game(false);
     window.set_showing_layout_test(false);
+    window.set_showing_remote_screen(false);
     window.set_message("".into());
 }
 
@@ -242,12 +298,23 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
             vec![
                 row("Continue", &profile.last_played_label()),
                 row("Start New Session", "SRAM only"),
+                row("Play on Remote Screen", ""),
                 row("Edit input layout", ""),
                 row("Test layout", ""),
                 row("Manage saves", ""),
                 row("Display settings", ""),
             ]
         }
+        Page::RemoteScreen => vec![
+            row(
+                "Continue",
+                &state.profiles[state.selected].last_played_label(),
+            ),
+            row("Start New Session", "SRAM only"),
+            row("Transport", state.cast_mode.label()),
+            row("Network", state.network_mode.label()),
+            row("Resolution", state.cast_resolution.label()),
+        ],
         Page::Input => {
             let profile = &state.profiles[state.selected];
             let mut rows = BUTTON_LABELS
@@ -348,6 +415,7 @@ fn breadcrumb(state: &State) -> String {
     match state.page {
         Page::Library => concat!("Flipper PS1 - v", env!("CARGO_PKG_VERSION")).into(),
         Page::Detail => format!("> {title}"),
+        Page::RemoteScreen => "> Remote Screen".into(),
         Page::Input => match state.capture_target {
             Some(target) => format!("> Bind {}", BUTTON_LABELS[target]),
             None => format!("> {title} / Controls"),
@@ -373,6 +441,7 @@ fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
     let labels: [&str; 5] = match page {
         Page::Library => ["Quit", "", "", "", "Open"],
         Page::Detail => ["Back", "", "", "", "Select"],
+        Page::RemoteScreen => ["Back", "", "", "", "Select"],
         Page::Input => ["Back", "Reset", "", "Clear", "Capture"],
         Page::ConfirmInputReset => ["Cancel", "", "", "", "Select"],
         Page::LaunchCheck => ["Back", "", "", "", "Select"],

@@ -64,3 +64,60 @@ docker stop flipper-ps1
 
 The app can also be reloaded from the managed launcher's `reload` command.
 That keeps the container running but terminates the current app process.
+
+## Remote-screen LAN testing
+
+Cast port publication is **off by default**, independently of the existing
+localhost FlipCTL preview. To test WebSocket casting from a TV:
+
+```sh
+FLIPPER_CAST_ENABLED=1 \
+FLIPPER_CAST_BIND=0.0.0.0 \
+FLIPPER_CAST_ADVERTISE_IP=192.168.1.8 \
+./scripts/build.sh --emulator
+```
+
+Replace `192.168.1.8` with your computer's reachable LAN IPv4 address. Open
+**Play on Remote Screen** in the game menu, select LAN/WebSocket, and launch.
+On the TV open `http://192.168.1.8:18900/`. The port is published before the
+app starts, but the server listens only after a remote game launch.
+For host-browser-only testing, keep `FLIPPER_CAST_BIND=127.0.0.1` and
+advertise `127.0.0.1`; this is suitable for WebSocket, not TV access.
+
+Standard builds include WebRTC. To publish its UDP port for testing:
+
+```sh
+FLIPPER_CAST_ENABLED=1 \
+FLIPPER_CAST_BIND=0.0.0.0 \
+FLIPPER_CAST_UDP_PORT=18901 \
+FLIPPER_CAST_ADVERTISE_IP=192.168.1.8 \
+./scripts/build.sh --emulator
+```
+
+Select WebRTC/LAN on the device. TCP 18900 serves the viewer and signaling;
+UDP 18901 serves local ICE and encrypted RTP/RTCP. Both mappings use matching
+host/container ports. The builder compiles bundled OpenH264 and static Opus;
+it does not require installing codecs in the read-only runtime image.
+The same options work with `python3 scripts/workflow.py run`; see
+[configuration](CONFIGURATION.md#optional-docker-cast-mappings) for TOML and
+port overrides.
+
+Docker Desktop on macOS runs containers inside a Linux VM. Container addresses
+are generally unreachable from a TV, so explicitly advertise the **Mac's LAN
+address**, not the VM/container address. TCP publication is usually
+straightforward; host-only WebRTC ICE through Desktop's UDP/NAT forwarding
+is environment-dependent and is not equivalent to running natively on
+Flipper One. Matching UDP ports and an explicit advertised address are
+necessary, but do not guarantee that Desktop's NAT path will work. Prefer
+WebSocket if ICE fails; no automatic transport fallback hides the error.
+
+Allow the selected TCP/UDP ports in the host firewall. Check Wi-Fi client/AP
+isolation, guest networks, VPN routes, and TV browser support. Host AP cannot
+manage a physical Wi-Fi radio inside the unprivileged preview; it reports
+unavailable instead of adding capabilities or using privileged mode.
+
+The viewer is view/audio-only, but anyone on the exposed network can watch
+the game. Do not publish to the internet. Normal preview security defaults,
+image tags, bind mounts, and multi-project configuration remain unchanged.
+Latency in Docker includes VM/software encoding overhead and does not
+predict physical-device performance. See [transport expectations](USAGE.md#transport-and-latency).

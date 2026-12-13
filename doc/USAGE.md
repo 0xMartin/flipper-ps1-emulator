@@ -75,3 +75,59 @@ highlights represent L3/R3 presses, not analog movement.
 Display settings are adjusted with left/right. **Edit** resets display
 settings to their defaults. Deleting save files requires a second
 confirmation.
+
+## Play on Remote Screen
+
+Open a game's page and select **Play on Remote Screen**. The setup page offers
+**Continue** and **Start New Session** (normal save behavior), followed by
+three selectors changed with left/right or OK:
+
+- **Transport:** **WebRTC** (default) or **WebSocket**.
+- **Network:** **LAN** (default) or **Host AP**.
+- **Resolution:** **Native** (default) or **2x Enhanced**, PCSX ReARMed's
+  real doubled internal rendering (typically 640x480). It sharpens 3D edges
+  but not textures or 2D artwork, and costs CPU and bandwidth. Local play
+  always uses native rendering.
+
+After launching, open the displayed `http://IP:port/` in a TV or computer
+browser on the same network. No internet connection is needed. The page is
+view-only: it cannot send input or stop the game. **Enable audio** and **Full
+screen** require a click (browser policy). Controls and connection statistics
+appear when the pointer reaches the bottom edge.
+
+The Flipper screen shows the stream address, CPU load, battery and power
+(`N/A` when unavailable, for example in Docker) above a live controller view.
+**Back** saves, exits the game, stops the stream, and returns to the remote
+setup menu. Closing the browser does not stop the game; reloading reconnects.
+
+### Transport and latency
+
+- **WebRTC** (recommended) sends H.264 video and Opus audio over UDP, with
+  lost packets retransmitted and a minimal receiver buffer. It needs a browser
+  with WebRTC H.264 support and, behind Docker/NAT, the UDP port published.
+  Uses about 0.3 MB/s (Native) or 1.1 MB/s (2x) per viewer.
+- **WebSocket** is a compatibility fallback sending JPEG frames and raw PCM
+  over TCP. It works in more browsers but uses more bandwidth (several MB/s)
+  and is more prone to stutter and audio gaps on Wi-Fi.
+
+On a healthy LAN expect tens to low hundreds of milliseconds of latency,
+depending largely on the TV. Enable the TV's game mode and prefer Ethernet or
+uncongested 5 GHz Wi-Fi. The on-page statistics are diagnostics, not true
+end-to-end latency. **After updating the app, reload the TV page** to load
+the new viewer.
+
+### LAN and Host AP
+
+**LAN** serves the stream on the local network. Behind Docker/NAT set
+`PS1_CAST_ADVERTISE_IP` to a reachable address; see
+[configuration](CONFIGURATION.md#remote-screen-runtime-settings).
+
+**Host AP** creates a temporary Wi-Fi hotspot (Linux with NetworkManager
+`nmcli` only; unavailable in Docker). Set `PS1_CAST_AP_INTERFACE`,
+`PS1_CAST_AP_SSID`, and `PS1_CAST_AP_PASSWORD` (WPA2, 8–63 ASCII characters)
+before launching. The hotspot is removed when the stream stops; existing
+connection profiles are not modified, though a shared Wi-Fi radio may
+temporarily leave its LAN.
+
+If the TV cannot connect, check the host firewall, guest-network/AP client
+isolation, and that both devices are on the same network.

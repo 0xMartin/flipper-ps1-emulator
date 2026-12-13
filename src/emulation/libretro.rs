@@ -118,6 +118,9 @@ struct Callbacks {
     system: CString,
     saves: CString,
     options: HashMap<Vec<u8>, CString>,
+    overrides: HashMap<Vec<u8>, CString>,
+    defaults: HashMap<Vec<u8>, Vec<u8>>,
+    variables_updated: bool,
     format: u32,
     video: Option<Frame>,
     audio: Vec<i16>,
@@ -157,8 +160,12 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
         8 | 11 | 35 | 37 => true,
         _ if data.is_null() => false,
         1 => unsafe { *(data as *const u32) == 0 },
-        2 | 17 => {
+        2 => {
             unsafe { *(data as *mut bool) = false };
+            true
+        }
+        17 => {
+            unsafe { *(data as *mut bool) = std::mem::take(&mut state.variables_updated) };
             true
         }
         3 => {
@@ -228,7 +235,27 @@ unsafe extern "C" fn environment(command: u32, data: *mut c_void) -> bool {
                     if let Some(start) = value.windows(2).position(|w| w == b"; ") {
                         let choices = &value[start + 2..];
                         let first = choices.split(|b| *b == b'|').next().unwrap_or_default();
-                        if let Ok(value) = CString::new(first) {
+                        let selected = match state.overrides.get(&key) {
+                            Some(value) => {
+                                if !choices
+                                    .split(|b| *b == b'|')
+                                    .any(|choice| choice == value.as_bytes())
+                                {
+                                    state.error = Some(format!(
+                                        "Core option {} does not support value {}",
+                                        String::from_utf8_lossy(&key),
+                                        value.to_string_lossy(),
+                                    ));
+                                    return false;
+                                }
+                                value.as_bytes()
+                            }
+                            None => first,
+                        };
+                        if let Ok(value) = CString::new(selected) {
+                            if state.overrides.contains_key(&key) {
+                                state.defaults.insert(key.clone(), first.to_vec());
+                            }
                             state.options.insert(key, value);
                         }
                     }
@@ -396,7 +423,15 @@ impl Core {
     /// Returns an error for invalid libraries, metadata, or callback setup.
     /// `core` is the shared-library path, `rom` is the game image, `system` is
     /// the BIOS/configuration directory, and `saves` is the save directory.
-    pub fn load(core: &Path, rom: &Path, system: &Path, saves: &Path) -> Result<Self, String> {
+    /// `options` overrides registered core defaults before initialization;
+    /// unsupported keys or values fail explicitly.
+    pub fn load(
+        core: &Path,
+        rom: &Path,
+        system: &Path,
+        saves: &Path,
+        options: &[(String, String)],
+    ) -> Result<Self, String> {
         if !rom.is_file() {
             return Err(format!("ROM is not a regular file: {}", rom.display()));
         }
@@ -408,6 +443,16 @@ impl Core {
             system: absolute_cstring(system)?,
             saves: absolute_cstring(saves)?,
             options: HashMap::new(),
+            overrides: options
+                .iter()
+                .map(|(key, value)| {
+                    CString::new(value.as_str())
+                        .map(|value| (key.as_bytes().to_vec(), value))
+                        .map_err(|_| format!("Invalid core option value for {key}"))
+                })
+                .collect::<Result<_, _>>()?,
+            defaults: HashMap::new(),
+            variables_updated: false,
             format: 0,
             video: None,
             audio: Vec::new(),
@@ -526,6 +571,20 @@ impl Core {
         }
         host.loaded = true;
         host.check_error()?;
+        {
+            let callbacks = CALLBACKS
+                .lock()
+                .map_err(|_| "libretro callback state is poisoned")?;
+            let state = callbacks.as_ref().ok_or("libretro callbacks unavailable")?;
+            for key in state.overrides.keys() {
+                if !state.options.contains_key(key) {
+                    return Err(format!(
+                        "Core does not support option {}; choose Native resolution",
+                        String::from_utf8_lossy(key),
+                    ));
+                }
+            }
+        }
         let mut av = AvInfo::default();
         unsafe { (host.functions.av_info)(&mut av) };
         host.check_error()?;
@@ -541,6 +600,25 @@ impl Core {
         host.fps = av.timing.fps;
         host.sample_rate = av.timing.sample_rate;
         Ok(host)
+    }
+
+    /// Restores requested core overrides to their registered defaults.
+    ///
+    /// The core receives a variable-update notification on its next frame.
+    pub fn restore_options(&mut self) -> Result<(), String> {
+        let mut guard = CALLBACKS
+            .lock()
+            .map_err(|_| "libretro callback state is poisoned")?;
+        let state = guard.as_mut().ok_or("libretro callbacks unavailable")?;
+        for (key, value) in std::mem::take(&mut state.defaults) {
+            let value = CString::new(value).map_err(|_| "Invalid core option default")?;
+            if state.options.get(&key) != Some(&value) {
+                state.options.insert(key, value);
+                state.variables_updated = true;
+            }
+        }
+        state.overrides.clear();
+        Ok(())
     }
 
     /// Returns the first pending libretro callback error, if any.
@@ -733,11 +811,18 @@ mod tests {
         let rom = fixture.0.join("mock.rom");
         fs::write(&rom, b"rom").unwrap();
 
-        assert!(Core::load(&fixture.0.join("missing.so"), &rom, &fixture.0, &fixture.0).is_err());
-        assert!(Core::load(&core, &fixture.0, &fixture.0, &fixture.0).is_err());
+        assert!(Core::load(
+            &fixture.0.join("missing.so"),
+            &rom,
+            &fixture.0,
+            &fixture.0,
+            &[]
+        )
+        .is_err());
+        assert!(Core::load(&core, &fixture.0, &fixture.0, &fixture.0, &[]).is_err());
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
-            assert!(Core::load(&core, &rom, &fixture.0, &fixture.0).is_err());
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
+            assert!(Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).is_err());
             assert_eq!(host.fps, 60.0);
             assert_eq!(host.sample_rate, 44100.0);
             let result = host.run_frame(1).unwrap();
@@ -752,17 +837,17 @@ mod tests {
             assert!(host.run_frame(0).is_err());
         }
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             assert!(host.run_frame(0).unwrap().shutdown);
         }
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             unsafe { video(usize::MAX as *const c_void, 1, 1, 4) };
             assert!(host.run_frame(0).unwrap_err().contains("video"));
         }
         let paths = SavePaths::new(&rom, &fixture.0, &fixture.0, true).unwrap();
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             host.restore(&paths, true).unwrap();
             host.run_frame(0).unwrap();
             host.persist(&paths).unwrap();
@@ -770,7 +855,7 @@ mod tests {
         assert_eq!(fs::read(&paths.state).unwrap(), 1_u32.to_ne_bytes());
         assert_eq!(fs::read(&paths.sram).unwrap(), [1, 0, 0, 0]);
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             host.restore(&paths, true).unwrap();
             let output = host.run_frame(0).unwrap();
             assert_eq!(&output.audio[output.audio.len() - 2..], &[2, 2]);
@@ -780,13 +865,13 @@ mod tests {
         assert_eq!(fs::read(&paths.sram).unwrap(), [2, 0, 0, 0]);
         fs::write(&paths.state, [42]).unwrap();
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             assert!(host.restore(&paths, true).is_err());
         }
         assert_eq!(fs::read(&paths.state).unwrap(), [42]);
         assert_eq!(fs::read(&paths.sram).unwrap(), [2, 0, 0, 0]);
         {
-            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0).unwrap();
+            let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
             host.restore(&paths, false).unwrap();
             let output = host.run_frame(0).unwrap();
             assert_eq!(&output.audio[output.audio.len() - 2..], &[1, 3]);
@@ -802,5 +887,108 @@ mod tests {
                 .to_string_lossy()
                 .contains("cannot-replace.state.tmp.")
         }));
+        let enhanced_option = "pcsx_rearmed_neon_enhancement_enable";
+        {
+            let mut host = Core::load(
+                &core,
+                &rom,
+                &fixture.0,
+                &fixture.0,
+                &[(enhanced_option.into(), "enabled".into())],
+            )
+            .unwrap();
+            let frame = host.run_frame(0).unwrap().video.unwrap();
+            assert_eq!((frame.width, frame.height, frame.pitch), (2, 2, 8));
+            assert_eq!(frame.pixels.len(), 16);
+            host.restore_options().unwrap();
+            let frame = host.run_frame(0).unwrap().video.unwrap();
+            assert_eq!((frame.width, frame.height, frame.pitch), (1, 1, 4));
+            host.restore_options().unwrap();
+            let mut updated = true;
+            assert!(unsafe { environment(17, (&mut updated as *mut bool).cast()) });
+            assert!(!updated);
+        }
+        for (key, value, error) in [
+            (enhanced_option, "4x", "does not support value"),
+            ("unsupported_option", "enabled", "does not support option"),
+        ] {
+            let result = Core::load(
+                &core,
+                &rom,
+                &fixture.0,
+                &fixture.0,
+                &[(key.into(), value.into())],
+            );
+            assert!(result.err().unwrap().contains(error));
+        }
+        let previous_env =
+            ["SDL_AUDIODRIVER", "MOCK_KEEP_RUNNING"].map(|name| (name, std::env::var_os(name)));
+        std::env::set_var("SDL_AUDIODRIVER", "dummy");
+        std::env::set_var("MOCK_KEEP_RUNNING", "1");
+        {
+            use crate::emulation::game::{Game, Paths, Status};
+            use crate::web_cast::Capture;
+            use std::sync::Arc;
+            use std::time::{Duration, Instant};
+
+            let capture = Arc::new(Capture::default());
+            capture.active.store(true, Ordering::Release);
+            let game = Game::start(Paths {
+                core: core.clone(),
+                rom: rom.clone(),
+                roms: fixture.0.clone(),
+                system: fixture.0.clone(),
+                saves: fixture.0.clone(),
+                save_name_is_unique: true,
+                input: Default::default(),
+                display: Default::default(),
+                resume: false,
+                capture: Some(capture.clone()),
+                core_options: vec![(enhanced_option.into(), "enabled".into())],
+            })
+            .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                if let Some(video) = capture.video.pop() {
+                    assert_eq!((video.frame.width, video.frame.height), (2, 2));
+                    break;
+                }
+                if let Some(Status::Error(error)) = game.take_update().unwrap().status {
+                    panic!("Game startup failed: {error}");
+                }
+                assert!(Instant::now() < deadline, "Enhanced capture never started");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            capture.stop();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                let native = with_callbacks(false, |state| {
+                    !state.variables_updated
+                        && state
+                            .options
+                            .get(enhanced_option.as_bytes())
+                            .is_some_and(|value| value.as_bytes() == b"disabled")
+                });
+                let update = game.take_update().unwrap();
+                if let Some(Status::Error(error)) = update.status {
+                    panic!("Game fallback failed: {error}");
+                }
+                if native && update.frame.is_some() {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "Local fallback kept enhanced rendering"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            game.request_stop();
+        }
+        for (name, value) in previous_env {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
+        }
     }
 }

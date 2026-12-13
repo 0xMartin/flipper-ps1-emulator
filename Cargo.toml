@@ -4,7 +4,22 @@ version = "0.1.1"
 edition = "2021"
 publish = false
 
+[features]
+default = ["cast-webrtc"]
+cast-webrtc = ["dep:webrtc", "dep:openh264", "dep:opus", "dep:audiopus_sys"]
+
 [dependencies]
+axum = { version = "0.8", features = ["ws"] }
+crossbeam-queue = "0.3"
+if-addrs = "0.13"
+jpeg-encoder = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+webrtc = { version = "0.14", optional = true }
+openh264 = { version = "0.9", optional = true }
+opus = { version = "0.3", optional = true }
+audiopus_sys = { version = "0.2", features = ["static"], optional = true }
 flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint.git", rev = "f130714f473ed2c374ca03ef9218abce681dbc9e" }
 libloading = "0.8.9"
 sdl2 = "0.38"
@@ -12,3 +27,7 @@ slint = { version = "=1.17.1", default-features = false, features = ["compat-1-2
 
 [build-dependencies]
 flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint.git", rev = "f130714f473ed2c374ca03ef9218abce681dbc9e", features = ["build"] }
+
+[dev-dependencies]
+futures-util = "0.3"
+tokio-tungstenite = "0.29"

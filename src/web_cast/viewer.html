@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flipper PS1 — Remote Screen</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080808;color:#ddd;font:18px system-ui}
+main{height:100%;display:flex;flex-direction:column;align-items:center}
+#screen{flex:1;min-height:0;width:100%;position:relative}
+canvas,video{position:absolute;width:100%;height:100%;object-fit:contain}
+canvas{object-fit:contain}video{display:none}
+#controls{position:fixed;left:0;right:0;bottom:0;height:32px;z-index:1}
+footer{position:absolute;left:0;right:0;bottom:0;display:flex;gap:1em;align-items:center;padding:.6em;flex-wrap:wrap;background:rgba(8,8,8,.9);transform:translateY(100%);opacity:0;pointer-events:none;transition:transform .18s,opacity .18s}
+#controls:hover footer,#controls:focus-within footer{transform:translateY(0);opacity:1;pointer-events:auto}
+button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em;flex:0 0 auto}
+#audio{width:9em;box-sizing:border-box;white-space:nowrap}
+#status{flex:1 1 100%;min-width:0;height:2.8em;white-space:normal;overflow:auto;line-height:1.4}
+</style>
+<main><div id="screen"><canvas id="canvas"></canvas><video id="video" autoplay playsinline muted></video></div>
+<div id="controls" tabindex="0" aria-label="Playback controls"><footer><button id="audio">Enable audio</button><button id="full">Full screen</button><span id="status" tabindex="0">Connecting…</span></footer></div></main>
+<script>
+'use strict';
+const statusEl=document.getElementById('status'),canvas=document.getElementById('canvas');
+const context=canvas.getContext('2d'),video=document.getElementById('video');
+const controls=document.getElementById('controls');
+controls.addEventListener('mouseleave',()=>{
+  if(controls.contains(document.activeElement))document.activeElement.blur();
+});
+document.addEventListener('touchstart',event=>{
+  if(!controls.contains(event.target)&&controls.contains(document.activeElement))document.activeElement.blur();
+},{passive:true});
+let socket,peer,audioContext,audioEnabled=false,offset=0,nextAudio=0,frames=0,lastFps=performance.now(),fps=0;
+let stopped=false,retry,sourceNodes=new Set();
+let rtcMode=false;
+let rtcPrevious,rtcRtpLowDelay=false,rtcHints={video:false,audio:false};
+const AUDIO_RESERVE=0.08,AUDIO_LIMIT=0.2,AUDIO_MAX_AGE=250;
+let audioUnderruns=0,audioOverruns=0,audioStale=0;
+function setStatus(text){statusEl.textContent=text;statusEl.title=text}
+function fail(error){setStatus(String(error.message||error));console.error(error)}
+function setReceiverDelay(receiver){
+  let applied=false;
+  for(const property of ['jitterBufferTarget','playoutDelayHint']){
+    if(!(property in receiver))continue;
+    try{receiver[property]=0;applied=true}
+    catch(error){console.warn(`Low-latency ${property} unavailable`,error)}
+  }
+  return applied;
+}
+function meanDeltaMs(report,previous,total,count){
+  if(!previous||![report[total],previous[total],report[count],previous[count]].every(Number.isFinite))return null;
+  const elapsed=report[total]-previous[total],units=report[count]-previous[count];
+  return elapsed>=0&&units>0?elapsed/units*1000:null;
+}
+function rtcSummary(stats){
+  const reports=Array.from(stats.values()),report=reports.find(item=>item.type==='inbound-rtp'&&(item.kind||item.mediaType)==='video');
+  if(!report)return 'WebRTC: waiting for video';
+  const previous=rtcPrevious&&rtcPrevious.id===report.id?rtcPrevious:null;
+  rtcPrevious={...report};
+  const ms=value=>Number.isFinite(value)?`${Math.round(value)} ms`:'n/a';
+  const buffer=meanDeltaMs(report,previous,'jitterBufferDelay','jitterBufferEmittedCount');
+  const minimum=meanDeltaMs(report,previous,'jitterBufferMinimumDelay','jitterBufferEmittedCount');
+  const target=meanDeltaMs(report,previous,'jitterBufferTargetDelay','jitterBufferEmittedCount');
+  const decode=meanDeltaMs(report,previous,'totalDecodeTime','framesDecoded');
+  const transport=reports.find(item=>item.type==='transport'&&item.selectedCandidatePairId);
+  const pair=transport?stats.get(transport.selectedCandidatePairId):reports.find(item=>item.type==='candidate-pair'&&item.state==='succeeded'&&item.nominated);
+  let loss='n/a';
+  if(previous&&[report.packetsReceived,previous.packetsReceived,report.packetsLost,previous.packetsLost].every(Number.isFinite)){
+    const received=report.packetsReceived-previous.packetsReceived,lost=Math.max(0,report.packetsLost-previous.packetsLost);
+    if(received>=0&&received+lost>0)loss=`${(lost/(received+lost)*100).toFixed(1)}%`;
+  }
+  const fps=Number.isFinite(report.framesPerSecond)?Math.round(report.framesPerSecond):'n/a';
+  return `${fps} FPS · RTP hint:${rtcRtpLowDelay?'on':'off'} JS:${rtcHints.video?'on':'off'}/${rtcHints.audio?'on':'off'} · buffer ${ms(buffer)} (2s, not end-to-end; min ${ms(minimum)}, target ${ms(target)}) · RTT ${ms(pair&&Number.isFinite(pair.currentRoundTripTime)?pair.currentRoundTripTime*1000:null)} · jitter ${ms(Number.isFinite(report.jitter)?report.jitter*1000:null)} · loss ${loss} · decode ${ms(decode)}`;
+}
+function acknowledge(type){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(type)}
+function countFrame(age){
+  frames++;const now=performance.now();
+  if(now-lastFps>=2000){
+    fps=Math.round(frames*1000/(now-lastFps));frames=0;lastFps=now;
+    const sound=audioEnabled?` · audio gaps ${audioUnderruns}, resets ${audioOverruns}, stale ${audioStale}`:'';
+    setStatus(`${fps} FPS · ${Math.max(0,Math.round(age))} ms capture age (estimate)${sound}`);
+  }
+}
+function clearAudio(){for(const source of sourceNodes)source.stop();sourceNodes.clear();nextAudio=0}
+document.getElementById('audio').onclick=async()=>{
+  try{
+    if(!rtcMode){
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)throw Error('This browser does not support Web Audio');
+      if(!audioContext)audioContext=new Audio({latencyHint:'interactive'});
+      await audioContext.resume();
+    }
+    audioEnabled=!audioEnabled;video.muted=!audioEnabled;
+    if(!audioEnabled)clearAudio();
+    document.getElementById('audio').textContent=audioEnabled?'Mute audio':'Enable audio';
+    if(peer)await video.play();
+  }catch(error){fail(error)}
+};
+document.getElementById('full').onclick=()=>document.documentElement.requestFullscreen().catch(fail);
+async function receive(event){
+  const bytes=event.data,view=new DataView(bytes),kind=view.getUint8(0);
+  const timestamp=view.getUint32(1,true)+view.getUint32(5,true)*4294967296,age=Date.now()+offset-timestamp;
+  if(kind===1){
+    let image;
+    try{
+      if(age>250)return;
+      image=await decodeImage(bytes.slice(9));
+      if(Date.now()+offset-timestamp<=250){
+        canvas.width=image.width;canvas.height=image.height;context.drawImage(image,0,0);countFrame(age);
+      }
+    }catch(error){fail(error)}finally{if(image)image.close();acknowledge('v')}
+  }else if(kind===2){
+    try{
+      if(!audioEnabled||!audioContext||audioContext.state!=='running')return;
+      if(age>AUDIO_MAX_AGE){audioStale++;return}
+      const rate=view.getUint32(9,true),length=(bytes.byteLength-13)/4;
+      if(!rate||!length||!Number.isInteger(length))throw Error('Invalid stereo PCM packet');
+      const duration=length/rate;
+      if(duration>AUDIO_LIMIT-AUDIO_RESERVE)throw Error('Audio packet exceeds playback reserve');
+      const buffer=audioContext.createBuffer(2,length,rate);
+      for(let channel=0;channel<2;channel++){
+        const data=buffer.getChannelData(channel);
+        for(let i=0;i<length;i++)data[i]=view.getInt16(13+(i*2+channel)*2,true)/32768;
+      }
+      const source=audioContext.createBufferSource();source.buffer=buffer;source.connect(audioContext.destination);
+      const now=audioContext.currentTime;
+      if(nextAudio&&nextAudio<now){audioUnderruns++;nextAudio=0}
+      let start=nextAudio||now+AUDIO_RESERVE;
+      if(start+duration-now>AUDIO_LIMIT){
+        audioOverruns++;clearAudio();start=now+AUDIO_RESERVE;
+      }
+      source.onended=()=>sourceNodes.delete(source);
+      source.start(start);sourceNodes.add(source);nextAudio=start+duration;
+    }catch(error){fail(error)}finally{acknowledge('a')}
+  }
+}
+async function decodeImage(bytes){
+  const blob=new Blob([bytes],{type:'image/jpeg'});
+  if(typeof createImageBitmap==='function')return createImageBitmap(blob);
+  return new Promise((resolve,reject)=>{
+    const image=new Image(),url=URL.createObjectURL(blob);
+    image.close=()=>URL.revokeObjectURL(url);
+    image.onload=()=>resolve(image);
+    image.onerror=()=>{image.close();reject(Error('JPEG decoding failed'))};
+    image.src=url;
+  });
+}
+async function connect(){
+  try{
+    const start=Date.now(),response=await fetch('/status',{cache:'no-store'});
+    if(!response.ok)throw Error('Server unavailable');
+    const config=await response.json();offset=config.time-(start+Date.now())/2;
+    rtcMode=config.mode==='WebRTC';
+    if(config.mode==='WebSocket'){
+      video.style.display='none';canvas.style.display='block';
+      socket=new WebSocket(`ws://${location.host}/ws`);socket.binaryType='arraybuffer';
+      socket.onopen=()=>{frames=0;lastFps=performance.now();setStatus('WebSocket: connected')};
+      socket.onmessage=receive;socket.onerror=()=>fail(Error('WebSocket connection failed'));
+      socket.onclose=()=>{clearAudio();setStatus('Disconnected — reconnecting…');if(!stopped)retry=setTimeout(connect,1000)};
+    }else{
+      if(!window.RTCPeerConnection)throw Error('This browser does not support WebRTC');
+      canvas.style.display='none';video.style.display='block';
+      rtcPrevious=undefined;rtcRtpLowDelay=false;rtcHints={video:false,audio:false};
+      peer=new RTCPeerConnection({iceServers:[]});
+      peer.addTransceiver('video',{direction:'recvonly'});peer.addTransceiver('audio',{direction:'recvonly'});
+      peer.ontrack=event=>{
+        rtcHints[event.track.kind]=setReceiverDelay(event.receiver);
+        if(!video.srcObject)video.srcObject=new MediaStream();
+        video.srcObject.addTrack(event.track);video.play().catch(fail);
+      };
+      peer.onconnectionstatechange=()=>{
+        setStatus(`WebRTC: ${peer.connectionState}`);
+        if(['failed','disconnected','closed'].includes(peer.connectionState)){
+          const old=peer;peer=null;old.onconnectionstatechange=null;old.close();video.srcObject=null;
+          if(!stopped)retry=setTimeout(connect,1000);
+        }
+      };
+      await peer.setLocalDescription(await peer.createOffer());
+      await new Promise((resolve,reject)=>{
+        if(peer.iceGatheringState==='complete'){resolve();return}
+        const timeout=setTimeout(()=>reject(Error('Local ICE gathering timed out')),5000);
+        peer.onicegatheringstatechange=()=>{if(peer.iceGatheringState==='complete'){clearTimeout(timeout);resolve()}};
+      });
+      const answer=await fetch('/offer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(peer.localDescription)});
+      if(!answer.ok)throw Error(await answer.text());
+      const description=await answer.json();
+      rtcRtpLowDelay=description.sdp.split(/\r?\n/).some(line=>line.startsWith('a=extmap:')&&line.split(/\s+/)[1]==='http://www.webrtc.org/experiments/rtp-hdrext/playout-delay');
+      await peer.setRemoteDescription(description);
+    }
+  }catch(error){
+    fail(error);
+    if(peer){peer.onconnectionstatechange=null;peer.close();peer=null;video.srcObject=null}
+    if(!stopped)retry=setTimeout(connect,2000);
+  }
+}
+setInterval(async()=>{
+  if(!peer||peer.connectionState!=='connected')return;
+  try{
+    const current=peer,stats=await current.getStats();
+    if(peer===current)setStatus(rtcSummary(stats));
+  }catch(error){fail(error)}
+},2000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearAudio()});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retry);if(socket)socket.close();if(peer)peer.close();clearAudio()});
+connect();
+</script>
+</html>

@@ -24,7 +24,7 @@ pub(super) fn handle_layout_test_key(window: &GameWindow, state: &mut State, key
     if key == Key::Back {
         if down {
             state.test_buttons = None;
-            return_to_detail_page(window, state, 3);
+            return_to_detail_page(window, state, 4);
         }
         return;
     }
@@ -46,7 +46,7 @@ pub(super) fn refresh_layout_test(window: &GameWindow, state: &mut State) {
         Ok(image) => window.set_controller(image),
         Err(error) => {
             state.test_buttons = None;
-            return_to_detail_page(window, state, 3);
+            return_to_detail_page(window, state, 4);
             set_notice(window, state, error);
         }
     }

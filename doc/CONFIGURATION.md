@@ -60,6 +60,18 @@ the image and a warning is shown when the image is used.
 - `[build].tools_dir`, `cargo_home`, and `target_dir` select local build/cache
   paths, relative to the project root.
 - `[build].packaging_files` lists files copied into the AppImage.
+- `[build].cargo_features` is an optional array of Cargo feature names.
+  This project sets `["cast-webrtc"]`; Cargo also enables it by default,
+  so standard builds include both WebSocket and WebRTC.
+  `FLIPPER_CARGO_FEATURES` overrides it with comma-separated names (empty
+  clears the configured feature list, but does not disable Cargo default
+  features). This mechanism is generic, not PS1-specific.
+
+A custom WebSocket-only build can use `cargo build --no-default-features`
+inside the Linux Rust build environment; its remote menu then defaults to
+WebSocket. The standard launcher deliberately includes WebRTC and selects it
+by default; changing transport in the menu does not require rebuilding.
+WebRTC codecs and UDP media are initialized only when WebRTC is selected.
 
 When changing the app name or packaging paths, keep `Cargo.toml`, `AppRun`,
 desktop metadata, and the listed assets consistent.
@@ -73,6 +85,66 @@ desktop metadata, and the listed assets consistent.
 
 The `FLIPPER_PORT` and `FLIPPER_CONTAINER` environment variables override the
 preview's host port and container name.
+
+## Remote screen runtime settings
+
+Casting starts only from the game's remote-screen setup page.
+
+| Variable | Default / purpose |
+| --- | --- |
+| `PS1_CAST_BIND` | `0.0.0.0`; use a specific local IPv4 to restrict listening. |
+| `PS1_CAST_PORT` | `18900`; HTTP viewer, WebSocket, and WebRTC signaling TCP port. |
+| `PS1_CAST_UDP_PORT` | `18901`; single WebRTC ICE/RTP/RTCP UDP mux port. |
+| `PS1_CAST_ADVERTISE_IP` | Optional reachable unicast IPv4; overrides discovered viewer addresses and WebRTC host candidates. |
+| `PS1_CAST_WIDTH` | Overrides the Resolution preset's maximum stream width (Native: 640; 2x Enhanced: 1280), 160–1280, rounded to even pixels. No artificial upscaling except tiny codec geometry. |
+| `PS1_CAST_FPS` | `60`; encoding target, 1–60 FPS, independent of emulation timing. |
+| `PS1_CAST_AP_INTERFACE` | Required for Host AP, e.g. `wlan0`. |
+| `PS1_CAST_AP_SSID` | Required Host AP network name. |
+| `PS1_CAST_AP_PASSWORD` | Required WPA2 secret; never commit it to configuration or scripts. |
+
+Remote output stays full-color and preserves source frame aspect ratio;
+per-game grayscale tuning continues to affect only the local screen.
+The enhanced preset requests `pcsx_rearmed_neon_enhancement_enable=enabled`
+before core initialization, only for remote launches. Unsupported core options
+fail visibly instead of silently presenting upscaled native rendering.
+If streaming stops while the game continues locally, the emulation worker
+restores registered core defaults through libretro variable updates before
+the next frame. Remote resolution choices are retained for future remote
+launches, but are never applied to a new local launch.
+WebSocket JPEG quality is 90; WebRTC video targets 2 Mbit/s for width limits
+up to 640 and 8 Mbit/s for larger limits. Larger frames require more CPU and
+LAN bandwidth; capture and network queues remain bounded.
+Invalid settings fail visibly. No external ICE servers or remote input are enabled.
+The viewer is unauthenticated and unencrypted over HTTP/WebSocket: use only a
+trusted local network. WebRTC media is DTLS-SRTP encrypted, but HTTP signaling
+and viewer access are still unauthenticated. Never expose these ports publicly.
+
+## Optional Docker cast mappings
+
+The optional `[cast]` table is understood by the shared workflow; projects
+without it retain the existing behavior.
+
+| Key | Default / purpose |
+| --- | --- |
+| `enabled` | `false`; no cast ports are published. |
+| `environment_prefix` | Generic default `FLIPPER_CAST`; this project sets `PS1_CAST` for the app's runtime variable names. |
+| `bind` | `127.0.0.1`; host publish address, distinct from the container bind. |
+| `http_port` | `18900`; same TCP port inside/outside the container. |
+| `udp_port` | Omitted; optionally publish the same UDP port inside/outside. |
+| `advertise_ip` | Optional Docker host LAN IPv4, passed to the app. |
+
+Overrides: `FLIPPER_CAST_ENABLED=0/1`, `FLIPPER_CAST_BIND`,
+`FLIPPER_CAST_PORT`, `FLIPPER_CAST_UDP_PORT`, and
+`FLIPPER_CAST_ADVERTISE_IP`. Values are validated, including when publication
+is disabled. Explicit LAN testing uses `FLIPPER_CAST_BIND=0.0.0.0` or a
+specific host LAN address. The FlipCTL preview itself remains localhost-only,
+and read-only rootfs, user, dropped capabilities, and mount conventions remain
+unchanged. Cast settings do not affect OS identity or image tags.
+
+The workflow forwards cast bind/port/advertisement settings. To set additional
+runtime variables in a manual container launch, pass explicit Docker `-e`
+arguments; arbitrary host environment variables are not copied into the app.
+See [Docker LAN testing](DOCKER.md#remote-screen-lan-testing).
 
 ## Mount declarations
 

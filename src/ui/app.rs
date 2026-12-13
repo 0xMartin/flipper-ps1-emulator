@@ -14,6 +14,10 @@ use crate::emulation::game::Game;
 use crate::emulation::input::Buttons;
 use crate::games::library::{scan_games, GameEntry};
 use crate::games::profile::{profile_path, GameProfile};
+use crate::web_cast::{
+    config::{NetworkMode, TransportMode},
+    Session,
+};
 use crate::GameWindow;
 use flipctl_app::Key;
 use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
@@ -33,6 +37,7 @@ enum Page {
     Display,
     Saves,
     ConfirmDelete,
+    RemoteScreen,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -76,6 +81,26 @@ struct State {
     game: Option<Game>,
     phase: Phase,
     close_after_save: bool,
+    cast_mode: TransportMode,
+    network_mode: NetworkMode,
+    cast_resolution: crate::web_cast::config::ResolutionPreset,
+    launch_remote: bool,
+    cast: Option<Session>,
+    cast_cleanup: Option<std::thread::JoinHandle<Result<(), String>>>,
+    controller_buttons: Option<u16>,
+}
+
+impl Drop for State {
+    /// Waits for owned cast teardown before the application process exits.
+    fn drop(&mut self) {
+        if let Some(cleanup) = self.cast_cleanup.take() {
+            match cleanup.join() {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => eprintln!("Remote Screen teardown: {error}"),
+                Err(_) => eprintln!("Remote Screen teardown thread panicked"),
+            }
+        }
+    }
 }
 
 /// Creates the Slint window, wires input and polling, and runs the event loop.
@@ -116,6 +141,13 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         game: None,
         phase: Phase::Running,
         close_after_save: false,
+        cast_mode: TransportMode::default(),
+        network_mode: NetworkMode::default(),
+        cast_resolution: crate::web_cast::config::ResolutionPreset::default(),
+        launch_remote: false,
+        cast: None,
+        cast_cleanup: None,
+        controller_buttons: None,
     }));
     refresh_menu(&window, &mut state.borrow_mut());
 
@@ -200,6 +232,9 @@ fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: b
         return;
     }
 
+    if down && state.cast.is_none() {
+        window.set_cast_error("".into());
+    }
     match (state.phase, key, down) {
         (Phase::Running, Key::Back, true) => request_save(window, &mut state),
         (Phase::SaveFailed, Key::Back, true) => {

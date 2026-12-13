@@ -1,4 +1,6 @@
-<h1 align="center">Flipper PS1</h1>
+<p align="center">
+  <img src="doc/img/title.png" alt="Flipper PS1" width="100%">
+</p>
 
 <p align="center">PlayStation 1 emulator frontend for Flipper One</p>
 
@@ -17,7 +19,7 @@ manage per-game saves from the device's compact interface. The emulator core,
 BIOS files, and games are supplied separately and are not included.
 
 <p align="center">
-  <img src="doc/img/menu_and_game.png" alt="Flipper PS1 game library and in-game display" width="800">
+  <img src="doc/img/menu_and_game.png" alt="Flipper PS1 game library and in-game display" width="100%">
 </p>
 
 > [!WARNING]
@@ -26,6 +28,26 @@ BIOS files, and games are supplied separately and are not included.
 
 See the [Flipper PS1 video test](https://youtu.be/vWg6OyE4HEo) for a short
 demonstration.
+
+## Play on Remote Screen
+
+Casts full-color gameplay and audio to an embedded
+TV/browser viewer while Flipper One displays live controller diagnostics and
+system telemetry. Standard builds include both transports: WebRTC (H.264/Opus
+over local UDP/RTP) is the default selection, and WebSocket is a compatibility
+fallback.
+Choose LAN or a Linux NetworkManager Host AP.
+Choose native or enhanced 2x rendering. Back saves and stops the game and stream,
+then returns to remote setup with the selected options retained.
+See [remote-screen usage](doc/USAGE.md#play-on-remote-screen) and
+[opt-in Docker LAN testing](doc/DOCKER.md#remote-screen-lan-testing).
+
+<p align="center">
+  <img src="doc/img/remote_screen_play.png" alt="Remote screen playing" width="100%">
+</p>
+
+> [!NOTE]
+> **Why WebRTC?** Unlike AirPlay, Chromecast, or Miracast, it needs no special TV apps, dongles, or vendor support—and WebRTC keeps game lag much lower than standard video casting. Together with the WebSocket fallback, it works right in the built-in browser of almost any TV (including older models) or monitor with a browser.
 
 ## Build and preview
 
@@ -59,7 +81,7 @@ before submitting changes.
 > [!NOTE]
 > This repository contains only the Flipper PS1 application and its frontend
 > for the PCSX-ReARMed core. The core itself, PlayStation BIOS files, and
-> games are not included; obtain them separately and ensure you have the
+> games are not included. Obtain them separately and ensure you have the
 > necessary rights to use them.
 
 Released under the [MIT License](LICENSE).

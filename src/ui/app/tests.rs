@@ -85,6 +85,13 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         game: None,
         phase: Phase::Running,
         close_after_save: false,
+        cast_mode: TransportMode::default(),
+        network_mode: NetworkMode::default(),
+        cast_resolution: crate::web_cast::config::ResolutionPreset::default(),
+        launch_remote: false,
+        cast: None,
+        cast_cleanup: None,
+        controller_buttons: None,
     };
 
     state.page = Page::Library;
@@ -104,10 +111,11 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.games[0].path = state.paths.roms.join("game.cue");
     for key in [Key::Back, Key::Escape] {
         for (page, count, return_selection) in [
-            (Page::Detail, 6, None),
-            (Page::Input, 17, Some(2)),
-            (Page::Saves, 4, Some(4)),
-            (Page::Display, 4, Some(5)),
+            (Page::Detail, 7, None),
+            (Page::RemoteScreen, 5, Some(2)),
+            (Page::Input, 17, Some(3)),
+            (Page::Saves, 4, Some(5)),
+            (Page::Display, 4, Some(6)),
         ] {
             state.page = page;
             state.menu_selected = count - 1;
@@ -167,14 +175,103 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     state.page = Page::Detail;
     let rows = menu_rows(&state).unwrap();
-    assert_eq!(rows[2].label.as_str(), "Edit input layout");
-    assert_eq!(rows[3].label.as_str(), "Test layout");
-    assert_eq!(rows[4].label.as_str(), "Manage saves");
-    assert_eq!(rows[5].label.as_str(), "Display settings");
+    assert_eq!(rows[2].label.as_str(), "Play on Remote Screen");
+    assert_eq!(rows[3].label.as_str(), "Edit input layout");
+    assert_eq!(rows[4].label.as_str(), "Test layout");
+    assert_eq!(rows[5].label.as_str(), "Manage saves");
+    assert_eq!(rows[6].label.as_str(), "Display settings");
+    state.menu_selected = 2;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::RemoteScreen);
+    let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows[0].label.as_str(), "Continue");
+    assert_eq!(rows[1].label.as_str(), "Start New Session");
+    assert_eq!(rows[2].status.as_str(), TransportMode::default().label());
+    assert_eq!(rows[3].status.as_str(), "LAN");
+    assert_eq!(rows[4].status.as_str(), "Native");
+    state.menu_selected = 4;
+    handle_menu_key(&window, &mut state, Key::Right);
+    assert_eq!(
+        state.cast_resolution,
+        crate::web_cast::config::ResolutionPreset::Enhanced
+    );
+    assert_eq!(menu_rows(&state).unwrap()[4].status.as_str(), "2x Enhanced");
+    handle_menu_key(&window, &mut state, Key::Left);
+    assert_eq!(
+        state.cast_resolution,
+        crate::web_cast::config::ResolutionPreset::Native
+    );
+    handle_menu_key(&window, &mut state, Key::Down);
+    assert_eq!(state.menu_selected, 4);
+    state.menu_selected = 2;
+    let default_transport = state.cast_mode;
+    handle_menu_key(&window, &mut state, Key::Right);
+    assert_ne!(state.cast_mode, default_transport);
+    state.menu_selected = 3;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert_eq!(state.network_mode, NetworkMode::HostAp);
+    state.menu_selected = 0;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::LaunchCheck);
+    assert!(state.launch_remote);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::RemoteScreen);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Detail);
+    assert_eq!(state.menu_selected, 2);
+    assert!(!state.launch_remote);
+    window.set_showing_game(true);
+    window.set_showing_remote_screen(true);
+    window.set_cast_address("192.168.100.100:18900".into());
+    window.set_cast_telemetry("CPU 100% Bat 100% 12.5W".into());
+    window.set_controller(crate::ui::controller::render(1).unwrap());
+    render_window(&platform_window);
+    let capture = std::sync::Arc::new(crate::web_cast::Capture::default());
+    let mut cast_config = crate::web_cast::config::Config::from_env(
+        TransportMode::WebSocket,
+        NetworkMode::Lan,
+        crate::web_cast::config::ResolutionPreset::Native,
+    )
+    .unwrap();
+    cast_config.bind = std::net::Ipv4Addr::LOCALHOST;
+    cast_config.advertised = Some(std::net::Ipv4Addr::LOCALHOST);
+    cast_config.port = 0;
+    state.cast = Some(Session::start(cast_config, capture.clone()).unwrap());
+    state.launch_remote = true;
+    state.cast_resolution = crate::web_cast::config::ResolutionPreset::Enhanced;
+    let (game, stopped) = Game::input_test();
+    state.game = Some(game);
+    let shared = Rc::new(RefCell::new(state));
+    handle_key(&window, &shared, Key::Ptt, true);
+    handle_key(&window, &shared, Key::Back, false);
+    assert!(shared.borrow().cast.is_some());
+    handle_key(&window, &shared, Key::Back, true);
+    let mut state = Rc::try_unwrap(shared).ok().unwrap().into_inner();
+    assert!(state.phase == Phase::Saving);
+    assert!(stopped.load(std::sync::atomic::Ordering::Acquire));
+    assert!(!window.get_showing_remote_screen());
+    assert!(window.get_showing_game());
+    assert!(!capture.active.load(std::sync::atomic::Ordering::Acquire));
+    state.cast_cleanup.take().unwrap().join().unwrap().unwrap();
+    super::session::return_to_menu(&window, &mut state, "");
+    assert!(state.game.is_none());
+    assert!(state.phase == Phase::Running);
+    assert!(state.page == Page::RemoteScreen);
+    assert_eq!(state.menu_selected, 0);
+    assert!(!state.launch_remote);
+    let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows[2].status.as_str(), state.cast_mode.label());
+    assert_ne!(state.cast_mode, TransportMode::default());
+    assert_eq!(rows[3].status.as_str(), "Host AP");
+    assert_eq!(rows[4].status.as_str(), "2x Enhanced");
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Detail);
+    super::session::return_to_menu(&window, &mut state, "");
+    assert!(state.page == Page::Detail);
 
     let game_path = state.games[0].path.clone();
     state.games[0].path = state.paths.roms.join("game.cue");
-    for (selection, page) in [(4, Page::Saves), (5, Page::Display)] {
+    for (selection, page) in [(3, Page::Input), (5, Page::Saves), (6, Page::Display)] {
         state.menu_selected = selection;
         handle_menu_key(&window, &mut state, Key::Ok);
         assert!(state.page == page);
@@ -183,7 +280,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         assert_eq!(state.menu_selected, selection);
     }
     state.games[0].path = game_path;
-    state.menu_selected = 3;
+    state.menu_selected = 4;
     let saved_profile = fs::read(&path).unwrap();
     state.profiles[0]
         .input
@@ -214,7 +311,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert!(!window.get_showing_layout_test());
     assert!(state.test_buttons.is_none());
     assert!(state.page == Page::Detail);
-    assert_eq!(state.menu_selected, 3);
+    assert_eq!(state.menu_selected, 4);
     assert_eq!(fs::read(&path).unwrap(), saved_profile);
 
     state.page = Page::Detail;

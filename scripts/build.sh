@@ -139,6 +139,8 @@ class Preview:
             raise RuntimeError("Preview container did not start or is not owned by this session.")
         self.started = True
         log("OK", f"Preview: http://localhost:{self.port}/ (container: {self.name})")
+        if workflow.cast_args(CONFIG, self.env):
+            log("INFO", "Cast port mapping enabled; start Play on Remote Screen in the game's menu.")
         self.start_audio()
 
     def start_audio(self):
