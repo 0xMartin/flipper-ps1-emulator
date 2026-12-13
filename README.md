@@ -46,6 +46,9 @@ See [remote-screen usage](doc/USAGE.md#play-on-remote-screen) and
   <img src="doc/img/remote_screen_play.png" alt="Remote screen playing" width="100%">
 </p>
 
+> [!NOTE]
+> **Why WebRTC?** Unlike AirPlay, Chromecast, or Miracast, it needs no special TV apps, dongles, or vendor support—and WebRTC keeps game lag much lower than standard video casting. Together with the WebSocket fallback, it works right in the built-in browser of almost any TV (including older models) or monitor with a browser.
+
 ## Build and preview
 
 ```sh
