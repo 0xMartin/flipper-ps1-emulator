@@ -1,4 +1,6 @@
-<h1 align="center">Flipper PS1</h1>
+<p align="center">
+  <img src="doc/img/title.png" alt="Flipper PS1" width="100%">
+</p>
 
 <p align="center">PlayStation 1 emulator frontend for Flipper One</p>
 
