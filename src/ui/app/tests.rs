@@ -186,7 +186,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     let rows = menu_rows(&state).unwrap();
     assert_eq!(rows[0].label.as_str(), "Continue");
     assert_eq!(rows[1].label.as_str(), "Start New Session");
-    assert_eq!(rows[2].status.as_str(), "WebSocket");
+    assert_eq!(rows[2].status.as_str(), TransportMode::default().label());
     assert_eq!(rows[3].status.as_str(), "LAN");
     assert_eq!(rows[4].status.as_str(), "Native");
     state.menu_selected = 4;
@@ -204,8 +204,9 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     handle_menu_key(&window, &mut state, Key::Down);
     assert_eq!(state.menu_selected, 4);
     state.menu_selected = 2;
+    let default_transport = state.cast_mode;
     handle_menu_key(&window, &mut state, Key::Right);
-    assert_eq!(state.cast_mode, TransportMode::WebRtc);
+    assert_ne!(state.cast_mode, default_transport);
     state.menu_selected = 3;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert_eq!(state.network_mode, NetworkMode::HostAp);
@@ -259,7 +260,8 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert_eq!(state.menu_selected, 0);
     assert!(!state.launch_remote);
     let rows = menu_rows(&state).unwrap();
-    assert_eq!(rows[2].status.as_str(), "WebRTC");
+    assert_eq!(rows[2].status.as_str(), state.cast_mode.label());
+    assert_ne!(state.cast_mode, TransportMode::default());
     assert_eq!(rows[3].status.as_str(), "Host AP");
     assert_eq!(rows[4].status.as_str(), "2x Enhanced");
     handle_menu_key(&window, &mut state, Key::Back);

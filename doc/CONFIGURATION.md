@@ -68,8 +68,9 @@ the image and a warning is shown when the image is used.
   features). This mechanism is generic, not PS1-specific.
 
 A custom WebSocket-only build can use `cargo build --no-default-features`
-inside the Linux Rust build environment. The standard launcher deliberately
-includes WebRTC; changing transport in the menu does not require rebuilding.
+inside the Linux Rust build environment; its remote menu then defaults to
+WebSocket. The standard launcher deliberately includes WebRTC and selects it
+by default; changing transport in the menu does not require rebuilding.
 WebRTC codecs and UDP media are initialized only when WebRTC is selected.
 
 When changing the app name or packaging paths, keep `Cargo.toml`, `AppRun`,

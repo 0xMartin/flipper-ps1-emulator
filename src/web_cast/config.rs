@@ -3,11 +3,21 @@
 use std::net::Ipv4Addr;
 
 /// Browser media transport selected on the device.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransportMode {
-    #[default]
     WebSocket,
     WebRtc,
+}
+
+/// Defaults to WebRTC when built in, otherwise to the always-available WebSocket.
+impl Default for TransportMode {
+    fn default() -> Self {
+        if cfg!(feature = "cast-webrtc") {
+            Self::WebRtc
+        } else {
+            Self::WebSocket
+        }
+    }
 }
 
 impl TransportMode {
@@ -153,7 +163,12 @@ mod tests {
             |_| None,
         )
         .unwrap();
-        assert_eq!(defaults.transport, TransportMode::WebSocket);
+        let expected = if cfg!(feature = "cast-webrtc") {
+            TransportMode::WebRtc
+        } else {
+            TransportMode::WebSocket
+        };
+        assert_eq!(defaults.transport, expected);
         assert_eq!(defaults.network, NetworkMode::Lan);
         let overrides = Config::read(
             TransportMode::WebRtc,
