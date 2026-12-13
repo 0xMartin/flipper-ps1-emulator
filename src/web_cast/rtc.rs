@@ -527,17 +527,16 @@ mod tests {
                 },
             )).await.unwrap();
         }
-        let (sender, received) = tokio::sync::oneshot::channel();
-        let mut sender = Some(sender);
+        let (sender, mut received) = tokio::sync::mpsc::unbounded_channel();
         receiver.on_track(Box::new(move |track, _, _| {
-            let sender = if track.kind() == RTPCodecType::Video {
-                sender.take()
-            } else {
-                None
-            };
+            let sender = sender.clone();
             Box::pin(async move {
-                if let Some(sender) = sender {
-                    let _ = sender.send(track.read_rtp().await.map(|(packet, _)| packet));
+                if track.kind() == RTPCodecType::Video {
+                    while let Ok((packet, _)) = track.read_rtp().await {
+                        if sender.send(packet).is_err() {
+                            break;
+                        }
+                    }
                 }
             })
         }));
@@ -561,6 +560,14 @@ mod tests {
                     && line.split_whitespace().nth(1) == Some(uri.as_ref())
             })
             .expect("Low-delay extension must be negotiated in the answer");
+        assert!(
+            answer
+                .sdp
+                .lines()
+                .any(|line| line.starts_with("a=rtcp-fb:102 nack")
+                    && line.trim_end() == "a=rtcp-fb:102 nack"),
+            "Generic NACK retransmission must be negotiated for H.264: {}", answer.sdp
+        );
         let id = line
             .trim_start_matches("a=extmap:")
             .split([' ', '/'])
@@ -595,16 +602,94 @@ mod tests {
         })
         .await
         .unwrap();
-        let packet = tokio::time::timeout(Duration::from_secs(3), received)
+        let packet = tokio::time::timeout(Duration::from_secs(3), received.recv())
             .await
-            .unwrap()
             .unwrap()
             .unwrap();
         assert_eq!(
             packet.header.get_extension(id).unwrap().as_ref(),
             &[0, 0, 0]
         );
+        let lost = packet.header.sequence_number;
+        receiver
+            .write_rtcp(&[Box::new(
+                webrtc::rtcp::transport_feedbacks::transport_layer_nack::TransportLayerNack {
+                    sender_ssrc: 1,
+                    media_ssrc: packet.header.ssrc,
+                    nacks: vec![
+                        webrtc::rtcp::transport_feedbacks::transport_layer_nack::NackPair {
+                            packet_id: lost,
+                            lost_packets: 0,
+                        },
+                    ],
+                },
+            )])
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while received.recv().await.unwrap().header.sequence_number != lost {}
+        })
+        .await
+        .expect("NACKed video packet must be retransmitted");
         receiver.close().await.unwrap();
+        rtc.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn encoder_never_skips_frames_under_bitrate_pressure() {
+        let config = Config {
+            transport: super::super::config::TransportMode::WebRtc,
+            network: super::super::config::NetworkMode::Lan,
+            bind: std::net::Ipv4Addr::UNSPECIFIED,
+            advertised: None,
+            port: 0,
+            udp_port: 0,
+            width: 640,
+            fps: 60,
+        };
+        let rtc = Arc::new(Rtc::new(&config).await.unwrap());
+        let handle = tokio::runtime::Handle::current();
+        let encoder_rtc = rtc.clone();
+        let sizes = tokio::task::spawn_blocking(move || {
+            let mut encoder = Encoder::new(encoder_rtc, 640, 60, handle).unwrap();
+            let mut seed = 0x1234_5678u32;
+            (0..40u64)
+                .map(|index| {
+                    // Full-frame noise far exceeds the 2 Mbit/s per-frame budget.
+                    let pixels = (0..640 * 480)
+                        .flat_map(|_| {
+                            seed ^= seed << 13;
+                            seed ^= seed >> 17;
+                            seed ^= seed << 5;
+                            seed.to_ne_bytes()
+                        })
+                        .collect();
+                    if index == 20 {
+                        encoder.rtc.keyframe.store(true, Ordering::Release);
+                    }
+                    let (bytes, duration) = encoder
+                        .encode_video(&Video {
+                            frame: crate::emulation::libretro::Frame {
+                                pixels,
+                                width: 640,
+                                height: 480,
+                                pitch: 2560,
+                                format: 1,
+                            },
+                            timestamp: 1_000_000 + index * 16,
+                        })
+                        .unwrap();
+                    assert!(index == 0 || duration == Duration::from_millis(16));
+                    bytes.len()
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap();
+        assert!(
+            sizes.iter().all(|&size| size > 0),
+            "Encoder skipped frames: {sizes:?}"
+        );
         rtc.close().await;
     }
 
