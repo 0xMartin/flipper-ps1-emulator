@@ -27,7 +27,7 @@ BIOS files, and games are supplied separately and are not included.
 See the [Flipper PS1 video test](https://youtu.be/vWg6OyE4HEo) for a short
 demonstration.
 
-## Play on Remote Screen
+## Play on Remote Screen
 
 Casts full-color gameplay and audio to an embedded
 TV/browser viewer while Flipper One displays live controller diagnostics and
