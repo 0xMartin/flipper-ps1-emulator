@@ -22,6 +22,8 @@ BIOS files, and games are supplied separately and are not included.
   <img src="doc/img/menu_and_game.png" alt="Flipper PS1 game library and in-game display" width="100%">
 </p>
 
+
+
 > [!WARNING]
 > The application has only been tested in the Docker-based preview so far.
 > It has not yet been tested on a physical Flipper One device.
@@ -43,7 +45,8 @@ See [remote-screen usage](doc/USAGE.md#play-on-remote-screen) and
 [opt-in Docker LAN testing](doc/DOCKER.md#remote-screen-lan-testing).
 
 <p align="center">
-  <img src="doc/img/remote_screen_play.png" alt="Remote screen playing" width="100%">
+  <img src="doc/img/remote_screen_play.png" alt="Remote screen playing" width="67%">
+  <img src="doc/img/remote_screen.gif" alt="Remote screen" width="27%">
 </p>
 
 > [!NOTE]
