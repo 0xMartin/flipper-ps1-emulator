@@ -513,8 +513,13 @@ mod tests {
                 None,
             )
             .unwrap();
+        // The test re-requests a packet it already received; a real lost packet
+        // never reaches the receiver's SRTP replay window.
+        let mut receiver_settings = SettingEngine::default();
+        receiver_settings.disable_srtp_replay_protection(true);
         let receiver = APIBuilder::new()
             .with_media_engine(media)
+            .with_setting_engine(receiver_settings)
             .build()
             .new_peer_connection(RTCConfiguration::default())
             .await
@@ -560,13 +565,18 @@ mod tests {
                     && line.split_whitespace().nth(1) == Some(uri.as_ref())
             })
             .expect("Low-delay extension must be negotiated in the answer");
+        let video_pt = answer
+            .sdp
+            .lines()
+            .find_map(|line| line.strip_prefix("m=video "))
+            .and_then(|line| line.split_whitespace().nth(2))
+            .unwrap();
         assert!(
             answer
                 .sdp
                 .lines()
-                .any(|line| line.starts_with("a=rtcp-fb:102 nack")
-                    && line.trim_end() == "a=rtcp-fb:102 nack"),
-            "Generic NACK retransmission must be negotiated for H.264: {}", answer.sdp
+                .any(|line| line.trim_end() == format!("a=rtcp-fb:{video_pt} nack")),
+            "Generic NACK retransmission must be negotiated for H.264"
         );
         let id = line
             .trim_start_matches("a=extmap:")
