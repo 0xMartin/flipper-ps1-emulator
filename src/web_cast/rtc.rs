@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Semaphore};
-use webrtc::api::interceptor_registry::configure_rtcp_reports;
+use webrtc::api::interceptor_registry::{configure_nack, configure_rtcp_reports};
 use webrtc::api::media_engine::{MediaEngine, MIME_TYPE_H264, MIME_TYPE_OPUS};
 use webrtc::api::setting_engine::SettingEngine;
 use webrtc::api::{APIBuilder, API};
@@ -110,13 +110,17 @@ impl Rtc {
         if let Some(ip) = config.advertised {
             settings.set_nat_1to1_ips(vec![ip.to_string()], RTCIceCandidateType::Host);
         }
+        // NACK retransmission lets a receiver repair a lost Wi-Fi packet within
+        // one RTT instead of freezing video until the next keyframe.
+        let registry = configure_nack(
+            configure_rtcp_reports(webrtc::interceptor::registry::Registry::new()),
+            &mut media,
+        );
         Ok(Self {
             api: APIBuilder::new()
                 .with_media_engine(media)
                 .with_setting_engine(settings)
-                .with_interceptor_registry(configure_rtcp_reports(
-                    webrtc::interceptor::registry::Registry::new(),
-                ))
+                .with_interceptor_registry(registry)
                 .build(),
             video: Arc::new(TrackLocalStaticSample::new(
                 video_codec,
@@ -249,6 +253,11 @@ impl Rtc {
     }
 }
 
+/// Minimum spacing between receiver-requested (PLI) keyframes; browsers may repeat PLIs.
+const KEYFRAME_THROTTLE: Duration = Duration::from_millis(250);
+/// Safety-net keyframe interval; normal recovery uses NACK retransmission and PLI.
+const KEYFRAME_FALLBACK: Duration = Duration::from_secs(10);
+
 /// Low-delay software codecs operating outside the emulation thread.
 pub(super) struct Encoder {
     rtc: Arc<Rtc>,
@@ -283,6 +292,9 @@ impl Encoder {
             .profile(Profile::Baseline)
             .rate_control_mode(RateControlMode::Bitrate)
             .complexity(Complexity::Low)
+            // Skipping frames after a large keyframe freezes the picture; let rate
+            // control lower quality of the following frames instead.
+            .skip_frames(false)
             .num_threads(1);
         let video = openh264::encoder::Encoder::with_api_config(
             openh264::OpenH264API::from_source(),
@@ -352,15 +364,15 @@ impl CastTransport for Encoder {
         let yuv = openh264::formats::YUVBuffer::from_rgb_source(
             openh264::formats::RgbSliceU8::new(&pixels, (width as usize, height as usize)),
         );
-        if self.last_keyframe.elapsed() >= Duration::from_secs(1)
-            || self.rtc.keyframe.swap(false, Ordering::AcqRel)
-        {
+        let requested = self.last_keyframe.elapsed() >= KEYFRAME_THROTTLE
+            && self.rtc.keyframe.swap(false, Ordering::AcqRel);
+        if requested || self.last_keyframe.elapsed() >= KEYFRAME_FALLBACK {
             self.video.force_intra_frame();
             self.last_keyframe = Instant::now();
         }
         let bytes = self
             .video
-            .encode(&yuv)
+            .encode_at(&yuv, openh264::Timestamp::from_millis(video.timestamp))
             .map_err(|error| format!("H.264 encode: {error}"))?
             .to_vec();
         let duration = self
