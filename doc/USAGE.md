@@ -148,7 +148,12 @@ server; reconnecting is supported. NetworkManager cleanup failures are reported.
 - **WebRTC** is included in standard builds through the default `cast-webrtc`
   Cargo feature and requires a TV with WebRTC H.264/Opus support.
   It uses real-time baseline H.264, 20 ms
-  Opus packets, and UDP/RTP with host-only IPv4 ICE. One fixed UDP port is
+  Opus packets, and UDP/RTP with host-only IPv4 ICE.
+  Lost video packets are repaired by NACK retransmission (one round trip)
+  instead of freezing until the next keyframe. The encoder never skips frames
+  to meet its bitrate; it lowers quality briefly instead. Keyframes are sent on
+  receiver request (PLI, at most every 250 ms) plus a 10-second safety interval,
+  avoiding periodic large keyframe bursts. One fixed UDP port is
   shared by up to four viewers. It avoids TCP head-of-line blocking but still
   has browser decoder/jitter buffers and software-encoding costs.
   Video targets 2 Mbit/s for width limits up to 640, or 8 Mbit/s for larger
