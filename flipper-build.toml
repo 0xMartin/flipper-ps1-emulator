@@ -19,6 +19,10 @@ packaging_files = ["packaging/flipctl/AppRun", "packaging/flipctl/app.toml", "pa
 # Standard builds include both WebSocket and H.264/Opus WebRTC. "cast-webrtc" is optional.
 cargo_features = ["cast-webrtc"]
 
+[build.cargo_env]
+# Compile-time limit of simultaneous remote viewers (WebSocket or WebRTC), 1-8.
+PS1_CAST_MAX_VIEWERS = 2
+
 [emulator]
 port = 18899
 
