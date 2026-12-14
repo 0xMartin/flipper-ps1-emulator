@@ -143,6 +143,18 @@ class ConfigurationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "$(bad)"})
 
+    def test_cargo_env_passes_build_time_variables(self):
+        config = workflow.workflow.load_config()
+        self.assertEqual(workflow.workflow.cargo_env_args(config), ["-e", "PS1_CAST_MAX_VIEWERS=2"])
+        generic = copy.deepcopy(config)
+        generic["build"].pop("cargo_env")
+        self.assertEqual(workflow.workflow.cargo_env_args(generic), [])
+        for name, value in [("CARGO_HOME", "/x"), ("APP_NAME", "x"), ("bad-name", "1"),
+                            ("PS1_CAST_MAX_VIEWERS", True), ("PS1_CAST_MAX_VIEWERS", "1\n2")]:
+            generic["build"]["cargo_env"] = {name: value}
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                workflow.workflow.cargo_env_args(generic)
+
     def test_cast_run_preserves_local_preview_and_security_flags(self):
         config = workflow.workflow.load_config()
         with patch.dict(os.environ, {"FLIPPER_CAST_ENABLED": "1", "FLIPPER_CAST_BIND": "0.0.0.0"}, clear=True), \

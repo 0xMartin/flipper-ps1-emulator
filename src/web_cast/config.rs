@@ -2,6 +2,34 @@
 
 use std::net::Ipv4Addr;
 
+/// Maximum concurrent remote viewers (WebSocket or WebRTC), fixed at build time
+/// by `PS1_CAST_MAX_VIEWERS` (1..=8, default 2). An invalid value fails the build.
+pub const MAX_VIEWERS: usize = match option_env!("PS1_CAST_MAX_VIEWERS") {
+    Some(value) => parse_max_viewers(value),
+    None => 2,
+};
+
+/// Parses a build-time viewer limit; `value` must be a decimal number in 1..=8.
+const fn parse_max_viewers(value: &str) -> usize {
+    let bytes = value.as_bytes();
+    assert!(!bytes.is_empty(), "PS1_CAST_MAX_VIEWERS must be a number");
+    let mut result = 0;
+    let mut index = 0;
+    while index < bytes.len() {
+        assert!(
+            bytes[index].is_ascii_digit() && result <= 8,
+            "PS1_CAST_MAX_VIEWERS must be a number between 1 and 8"
+        );
+        result = result * 10 + (bytes[index] - b'0') as usize;
+        index += 1;
+    }
+    assert!(
+        result >= 1 && result <= 8,
+        "PS1_CAST_MAX_VIEWERS must be between 1 and 8"
+    );
+    result
+}
+
 /// Browser media transport selected on the device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransportMode {

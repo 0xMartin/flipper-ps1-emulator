@@ -92,7 +92,7 @@ pub(super) fn run(
         let web = Web {
             video: video_rx,
             audio: audio_tx.clone(),
-            clients: Arc::new(Semaphore::new(4)),
+            clients: Arc::new(Semaphore::new(super::config::MAX_VIEWERS)),
             mode: config.transport,
             status: status.clone(),
             #[cfg(feature = "cast-webrtc")]

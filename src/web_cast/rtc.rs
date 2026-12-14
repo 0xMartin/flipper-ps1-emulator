@@ -25,7 +25,7 @@ use webrtc::rtp_transceiver::rtp_codec::{
 use webrtc::rtp_transceiver::RTCPFeedback;
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
-/// Shared local signaling endpoint and media tracks, limited to four viewers.
+/// Shared local signaling endpoint and media tracks, limited to `MAX_VIEWERS` peers.
 pub(super) struct Rtc {
     api: API,
     pub video: Arc<TrackLocalStaticSample>,
@@ -133,7 +133,7 @@ impl Rtc {
                 "ps1".into(),
             )),
             peers: Mutex::new(Vec::new()),
-            slots: Arc::new(Semaphore::new(4)),
+            slots: Arc::new(Semaphore::new(super::config::MAX_VIEWERS)),
             mux,
             keyframe: AtomicBool::new(true),
         })

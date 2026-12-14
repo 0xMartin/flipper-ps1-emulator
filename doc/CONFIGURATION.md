@@ -66,6 +66,13 @@ the image and a warning is shown when the image is used.
   `FLIPPER_CARGO_FEATURES` overrides it with comma-separated names (empty
   clears the configured feature list, but does not disable Cargo default
   features). This mechanism is generic, not PS1-specific.
+- `[build.cargo_env]` is an optional table of compile-time environment
+  variables passed to `cargo test`/`cargo build` (uppercase names; `CARGO*`
+  and the packaging variables are reserved). This project sets
+  `PS1_CAST_MAX_VIEWERS = 2`: the maximum number of simultaneous remote
+  viewers for both WebSocket and WebRTC (1–8, default 2 when unset). Extra
+  viewers are rejected (HTTP 503 / "Maximum WebRTC viewers reached"). Changing
+  it requires a rebuild.
 
 A custom WebSocket-only build can use `cargo build --no-default-features`
 inside the Linux Rust build environment; its remote menu then defaults to
