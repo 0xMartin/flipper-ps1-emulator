@@ -43,6 +43,24 @@ On macOS, the launcher can start Docker Desktop if it is installed but stopped.
 If a supported tool is missing, it may offer to install it with Homebrew.
 Review each prompt before accepting.
 
+### Linux hosts
+
+The scripts also run on Linux with the regular Docker Engine; this is not yet
+verified as thoroughly as macOS on Apple Silicon.
+
+- Start the Docker daemon yourself and add your user to the `docker` group
+  (or use a context that does not need `sudo`). Install the tools above with
+  your package manager; the launcher only offers Homebrew installs on macOS.
+- Everything targets `linux/arm64`. ARM64 hosts run natively. On x86_64,
+  install QEMU user emulation (for example `qemu-user-static` with
+  `binfmt-support`, or `docker run --privileged --rm tonistiigi/binfmt --install arm64`);
+  builds are then several times slower.
+- Build and preview containers run as your host user, so files in `build/`
+  and `saves/` stay owned by you. Other ids than 1000 get a generated
+  `/etc/passwd` entry in the preview (stored in `build/preview-identity/`).
+- Rootless Docker and Podman are not supported: the OS import uses a
+  privileged helper with `losetup`.
+
 ## Build the app
 
 ```sh

@@ -366,6 +366,45 @@ def fetch_tool(directory, name, url, expected):
     return target
 
 
+def host_ids():
+    """Return the host user's (uid, gid) for container processes.
+
+    Containers then create bind-mounted files owned by the developer, which
+    matters on native Linux Docker (Docker Desktop remaps ownership itself).
+    Root or a platform without POSIX ids falls back to the image's 1000:1000.
+    """
+    if not hasattr(os, "getuid") or os.getuid() == 0:
+        return 1000, 1000
+    return os.getuid(), os.getgid()
+
+
+def identity_mounts(image, uid, gid):
+    """Return read-only passwd/group mounts so `uid`:`gid` exists in `image`.
+
+    The OS image only defines user 1000; D-Bus refuses to start for an unknown
+    uid. Other ids get the image's files plus one entry, under ignored `build/`.
+    """
+    if (uid, gid) == (1000, 1000):
+        return []
+    files = {}
+    for name in ("passwd", "group"):
+        files[name] = subprocess.run(
+            ["docker", "run", "--rm", "--platform", "linux/arm64", "--entrypoint", "cat",
+             image, f"/etc/{name}"],
+            stdout=subprocess.PIPE, text=True, check=True).stdout
+    if not any(line.split(":")[2:3] == [str(uid)] for line in files["passwd"].splitlines()):
+        files["passwd"] += f"flipper:x:{uid}:{gid}:Flipper preview:/home/user:/bin/sh\n"
+    if not any(line.split(":")[2:3] == [str(gid)] for line in files["group"].splitlines()):
+        files["group"] += f"flipper:x:{gid}:\n"
+    directory = ROOT / "build" / "preview-identity"
+    directory.mkdir(parents=True, exist_ok=True)
+    args = []
+    for name, content in files.items():
+        (directory / name).write_text(content)
+        args += ["--mount", f"type=bind,src={directory / name},dst=/etc/{name},readonly"]
+    return args
+
+
 def run_in_build_container(config, script, *script_args, env=()):
     """Build the Rust builder image and run `script` with Cargo caches in the project."""
     build = config["build"]
@@ -377,7 +416,9 @@ def run_in_build_container(config, script, *script_args, env=()):
                    f"CARGO_TARGET_DIR=/src/{build['target_dir']}",
                    f"APP_NAME={config['app']['name']}",
                    f"CARGO_FEATURES={cargo_features(config)}", *env]
+    uid, gid = host_ids()
     run(["docker", "run", "--rm", "--platform", "linux/arm64",
+         "--user", f"{uid}:{gid}", "-e", "HOME=/tmp",
          "--mount", f"type=bind,src={ROOT},dst=/src",
          "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=1g",
          *(arg for item in environment for arg in ("-e", item)),
@@ -480,14 +521,16 @@ if [ -f /opt/app.fap.AppImage ]; then
 fi
 exec dbus-run-session -- /bin/sh /opt/entrypoint.sh
 '''
+    uid, gid = host_ids()
+    args += identity_mounts(image, uid, gid)
     run(["docker", "run", "-d", "--rm", "--name", name,
          "--label", f"org.{app}.runtime=1",
          "--label", f"org.flipper-workflow.session={os.environ.get('FLIPPER_SESSION_ID', '')}",
-         "--read-only", "--user", "1000:1000", "--cap-drop", "ALL",
+         "--read-only", "--user", f"{uid}:{gid}", "--cap-drop", "ALL",
          "--security-opt", "no-new-privileges",
          "--tmpfs", "/tmp:rw,exec,nosuid,nodev,mode=1777,size=512m",
          "--tmpfs", "/run:rw,nosuid,nodev,mode=755,size=16m",
-         "--tmpfs", "/home/user:rw,exec,nosuid,nodev,uid=1000,gid=1000,mode=755,size=64m",
+         "--tmpfs", f"/home/user:rw,exec,nosuid,nodev,uid={uid},gid={gid},mode=755,size=64m",
          "--mount", f"type=bind,src={ROOT / 'scripts/docker/entrypoint.sh'},dst=/opt/entrypoint.sh,readonly",
          *args, "-e", "HOME=/home/user", "-e", "XDG_RUNTIME_DIR=/tmp/flipctl-run",
          "-e", "PULSE_SERVER=unix:/tmp/flipctl-run/pulse/native",
