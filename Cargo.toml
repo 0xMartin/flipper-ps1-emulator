@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 description = "Unofficial PlayStation 1 emulator frontend (libretro host) for Flipper One"
 license = "MIT"
-repository = "https://github.com/0xMartin/flipper-ps1-emulator"
+repository = "https://github.com/0xMartin/flipstation-1"
 readme = "README.md"
 publish = false
 
