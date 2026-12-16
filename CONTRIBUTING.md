@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for considering a contribution to Flipper PS1. Bug reports,
+Thank you for considering a contribution to FlipStation 1. Bug reports,
 documentation improvements, and focused pull requests are welcome.
 
 ## Before you start

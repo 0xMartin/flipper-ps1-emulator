@@ -54,10 +54,10 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          sha256sum build/flipper-ps1-aarch64.fap.AppImage > build/flipper-ps1-aarch64.fap.AppImage.sha256
+          sha256sum build/flipstation1-aarch64.fap.AppImage > build/flipstation1-aarch64.fap.AppImage.sha256
           flags=()
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
           gh release create "v$VERSION" --target "$GITHUB_SHA" \
-            --title "Flipper PS1 v$VERSION" \
+            --title "FlipStation 1 v$VERSION" \
             --notes "Unofficial PS1 emulator frontend for Flipper OS. Core, BIOS and games are not included." \
-            "${flags[@]}" build/flipper-ps1-aarch64.fap.AppImage build/flipper-ps1-aarch64.fap.AppImage.sha256
+            "${flags[@]}" build/flipstation1-aarch64.fap.AppImage build/flipstation1-aarch64.fap.AppImage.sha256

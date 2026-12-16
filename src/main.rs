@@ -26,5 +26,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Returns the supported command-line forms.
 fn usage() -> &'static str {
-    "usage:\n  flipper-ps1 --games CORE ROMS_DIR SYSTEM_DIR SAVE_DIR"
+    "usage:\n  flipstation1 --games CORE ROMS_DIR SYSTEM_DIR SAVE_DIR"
 }

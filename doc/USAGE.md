@@ -1,4 +1,4 @@
-# Installing and using Flipper PS1
+# Installing and using FlipStation 1
 
 ## External files
 
@@ -21,7 +21,7 @@ games, include the referenced track files. Put BIOS files in `system/`.
 
 For the Docker preview, the default host locations are the repository's
 `build/cores/`, `roms/`, and `system/` directories; preview saves are kept in
-`saves/flipper-ps1/`. See [configuration](CONFIGURATION.md) for path
+`saves/flipstation1/`. See [configuration](CONFIGURATION.md) for path
 overrides.
 
 > [!TIP]

@@ -1,5 +1,5 @@
-name = "Flipper PS1"
-icon = "ps1.png"
+name = "FlipStation 1"
+icon = "flipstation1.png"
 wayland = "./AppRun"
 folder = "Games"
 back_leaves = false

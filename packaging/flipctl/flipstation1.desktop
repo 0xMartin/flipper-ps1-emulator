@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Flipper PS1
-Exec=flipper-ps1
-Icon=ps1
+Name=FlipStation 1
+Exec=flipstation1
+Icon=flipstation1
 Categories=Game;

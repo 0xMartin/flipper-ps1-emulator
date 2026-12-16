@@ -24,7 +24,7 @@ URL_PATTERN = re.compile(
 
 
 def fetch_manifest(url):
-    request = Request(url, headers={"User-Agent": "Flipper-PS1-OS-Updater/1.0"})
+    request = Request(url, headers={"User-Agent": "FlipStation1-OS-Updater/1.0"})
     with urlopen(request, timeout=30) as response:
         return json.load(response)
 

@@ -1716,7 +1716,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "flipper-ps1"
+name = "flipper-tokens"
+version = "0.1.0"
+source = "git+https://github.com/flipperdevices/flipctl-slint.git?rev=d3e1330155d11084248d2262777e067d86263231#d3e1330155d11084248d2262777e067d86263231"
+dependencies = [
+ "toml 0.8.23",
+]
+
+[[package]]
+name = "flipper-ui"
+version = "0.1.0"
+source = "git+https://github.com/flipperdevices/flipctl-slint.git?rev=d3e1330155d11084248d2262777e067d86263231#d3e1330155d11084248d2262777e067d86263231"
+dependencies = [
+ "base64",
+ "flipper-tokens",
+ "libc",
+]
+
+[[package]]
+name = "flipstation1"
 version = "0.2.1"
 dependencies = [
  "audiopus_sys",
@@ -1736,24 +1754,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "webrtc",
-]
-
-[[package]]
-name = "flipper-tokens"
-version = "0.1.0"
-source = "git+https://github.com/flipperdevices/flipctl-slint.git?rev=d3e1330155d11084248d2262777e067d86263231#d3e1330155d11084248d2262777e067d86263231"
-dependencies = [
- "toml 0.8.23",
-]
-
-[[package]]
-name = "flipper-ui"
-version = "0.1.0"
-source = "git+https://github.com/flipperdevices/flipctl-slint.git?rev=d3e1330155d11084248d2262777e067d86263231#d3e1330155d11084248d2262777e067d86263231"
-dependencies = [
- "base64",
- "flipper-tokens",
- "libc",
 ]
 
 [[package]]

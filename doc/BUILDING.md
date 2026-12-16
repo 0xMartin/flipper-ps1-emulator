@@ -1,4 +1,4 @@
-# Building Flipper PS1
+# Building FlipStation 1
 
 The app is built as a Linux ARM64 AppImage using a Docker-based Rust toolchain.
 The host does not need a local Rust installation.
@@ -72,7 +72,7 @@ Rust Docker image, runs the release-mode Rust tests, builds the application,
 and packages:
 
 ```text
-build/flipper-ps1-aarch64.fap.AppImage
+build/flipstation1-aarch64.fap.AppImage
 ```
 
 The builder image and Cargo download/target caches are kept by Docker and in

@@ -7,15 +7,15 @@ partition_offset = 67108864
 subvolume = "@Basic"
 
 [app]
-name = "flipper-ps1"
+name = "flipstation1"
 
 [build]
 dockerfile = "scripts/docker/Dockerfile"
-image = "flipper-ps1-rust-build:local"
+image = "flipstation1-rust-build:local"
 tools_dir = "build/flipctl-tools"
 cargo_home = "build/rust-cargo"
 target_dir = "build/rust-ui"
-packaging_files = ["packaging/flipctl/AppRun", "packaging/flipctl/app.toml", "packaging/flipctl/ps1.desktop", "packaging/flipctl/ps1.svg", "packaging/flipctl/ps1.png"]
+packaging_files = ["packaging/flipctl/AppRun", "packaging/flipctl/app.toml", "packaging/flipctl/flipstation1.desktop", "packaging/flipctl/flipstation1.svg", "packaging/flipctl/flipstation1.png"]
 # Cargo features come from Cargo.toml defaults (WebSocket + H.264/Opus WebRTC).
 
 [emulator]
@@ -52,7 +52,7 @@ kind = "directory"
 read_only = true
 
 [[mount]]
-source = "saves/flipper-ps1"
+source = "saves/flipstation1"
 target = "/saves"
 environment = "PS1_SAVE_DIR"
 kind = "directory"

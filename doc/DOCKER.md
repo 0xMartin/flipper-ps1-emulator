@@ -18,7 +18,7 @@ input behavior may differ from a physical Flipper One.
    audio processes.
 
 The OS filesystem image is the shared base for both app previews. Flipper
-Flash adds its own runtime image layer for software Vulkan; Flipper PS1 uses
+Flash adds its own runtime image layer for software Vulkan; FlipStation 1 uses
 the base image directly. Docker shares identical layers between images, so
 the per-image sizes displayed by Docker are not necessarily additive.
 
@@ -59,7 +59,7 @@ The manual workflow does not manage audio or automatically stop the container.
 Stop a manually started container yourself, for example:
 
 ```sh
-docker stop flipper-ps1
+docker stop flipstation1
 ```
 
 The app can also be reloaded from the managed launcher's `reload` command.
