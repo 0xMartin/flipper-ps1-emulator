@@ -26,7 +26,7 @@ openh264 = { version = "0.9", optional = true }
 opus = { version = "0.3", optional = true }
 audiopus_sys = { version = "0.2", features = ["static"], optional = true }
 flipctl-app = { git = "https://github.com/flipperdevices/flipctl-slint.git", rev = "d3e1330155d11084248d2262777e067d86263231" }
-libloading = "0.8.9"
+libloading = "0.9.1"
 sdl2 = "0.38"
 slint = { version = "=1.17.1", default-features = false, features = ["compat-1-2", "backend-winit-wayland", "renderer-software", "std"] }
 
