@@ -224,13 +224,15 @@ mod tests {
             ("PS1_CAST_BIND", "bad"),
             ("PS1_CAST_ADVERTISE_IP", "0.0.0.0"),
         ] {
-            assert!(Config::read(
-                TransportMode::default(),
-                NetworkMode::default(),
-                ResolutionPreset::Enhanced,
-                |key| (key == name).then(|| value.into())
-            )
-            .is_err());
+            assert!(
+                Config::read(
+                    TransportMode::default(),
+                    NetworkMode::default(),
+                    ResolutionPreset::Enhanced,
+                    |key| (key == name).then(|| value.into())
+                )
+                .is_err()
+            );
         }
         let enhanced = Config::read(
             TransportMode::WebSocket,

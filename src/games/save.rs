@@ -195,13 +195,15 @@ mod tests {
 
     #[test]
     fn rejects_save_paths_that_could_escape_the_save_directory() {
-        assert!(SavePaths::new(
-            Path::new("roms/../outside.cue"),
-            Path::new("roms"),
-            Path::new("saves"),
-            true
-        )
-        .is_err());
+        assert!(
+            SavePaths::new(
+                Path::new("roms/../outside.cue"),
+                Path::new("roms"),
+                Path::new("saves"),
+                true
+            )
+            .is_err()
+        );
     }
 
     #[test]

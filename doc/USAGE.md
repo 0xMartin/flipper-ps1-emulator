@@ -25,7 +25,7 @@ For the Docker preview, the default host locations are the repository's
 overrides.
 
 > [!TIP]
-> Run `./scripts/build.sh --emulator` to build and start the Docker preview.
+> Run `./scripts/flipper --emulator` to build and start the Docker preview.
 > The workflow automatically mounts the repository's `roms/` and `system/`
 > directories, plus `saves/`, into the emulated Flipper OS. It
 > also mounts the configured PS1 core from `build/cores/`; no manual copying

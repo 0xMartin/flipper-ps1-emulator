@@ -2,4 +2,4 @@
 
 mod app;
 mod controller;
-pub(crate) use app::{run, Paths};
+pub(crate) use app::{Paths, run};

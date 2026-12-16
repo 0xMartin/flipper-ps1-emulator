@@ -1,0 +1,4 @@
+[env]
+# Compile-time limit of simultaneous remote viewers (WebSocket or WebRTC), 1-8.
+# A real environment variable of the same name overrides this value.
+PS1_CAST_MAX_VIEWERS = "2"

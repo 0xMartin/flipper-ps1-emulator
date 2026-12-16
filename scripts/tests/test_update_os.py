@@ -1,17 +1,22 @@
 import copy
 import hashlib
+import importlib.machinery
 import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 import tomllib
 import unittest
 from unittest.mock import patch
 
-import workflow
+SCRIPTS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SCRIPTS))
+import workflow  # noqa: E402
 
 
-spec = importlib.util.spec_from_file_location("update_os", Path(__file__).with_name("update-os.py"))
+loader = importlib.machinery.SourceFileLoader("update_os", str(SCRIPTS / "update-os"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
 updater = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(updater)
 
@@ -30,7 +35,7 @@ subvolume = "@Minimal"
 name = "flipper-ps1"
 
 [build]
-dockerfile = "scripts/Dockerfile"
+dockerfile = "scripts/docker/Dockerfile"
 image = "flipper-ps1-rust-build:local"
 tools_dir = "build/flipctl-tools"
 cargo_home = "build/rust-cargo"
@@ -82,7 +87,7 @@ read_only = true
 
     def test_declined_update_does_not_download_or_modify(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "flipper-build.toml"
+            path = Path(directory) / "Flipper.toml"
             path.write_bytes(self.original)
             with patch.object(workflow, "CONFIG_PATH", path), \
                  patch.object(updater, "find_update", return_value=(2515, 2520, self.entry)), \
@@ -96,7 +101,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "Flipper.toml"
             path.write_bytes(original)
 
             def fake_run(args, **kwargs):
@@ -128,7 +133,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "Flipper.toml"
             path.write_bytes(original)
             def fake_run(args, **kwargs):
                 if args[0] == "curl":
@@ -152,7 +157,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "Flipper.toml"
             path.write_bytes(original)
             def fake_run(args, **kwargs):
                 if args[0] == "curl":
@@ -178,7 +183,7 @@ read_only = true
         for approved in (False, True):
             with self.subTest(approved=approved), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                path = root / "flipper-build.toml"
+                path = root / "Flipper.toml"
                 path.write_bytes(original)
                 cache = root / "build" / "os-images"
                 cache.mkdir(parents=True)
@@ -208,7 +213,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "Flipper.toml"
             path.write_bytes(original)
             cache = root / "build" / "os-images"
             cache.mkdir(parents=True)

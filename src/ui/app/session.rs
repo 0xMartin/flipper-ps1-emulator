@@ -5,7 +5,7 @@ use super::{GameWindow, Page, Phase, State};
 use crate::emulation::display::{HEIGHT, WIDTH};
 use crate::emulation::game::{Game, Paths as GamePaths, Status};
 use crate::games::preflight;
-use crate::web_cast::{config::Config, Capture, Session};
+use crate::web_cast::{Capture, Session, config::Config};
 use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -210,11 +210,11 @@ pub(super) fn close_or_quit(window: &GameWindow, state: &Rc<RefCell<State>>) {
             }
             Phase::SaveFailed => {
                 state.close_after_save = true;
-                if let Some(game) = state.game.as_ref() {
-                    if let Err(error) = game.retry_save() {
-                        window.set_message(format!("Save retry failed: {error}").into());
-                        return;
-                    }
+                if let Some(game) = state.game.as_ref()
+                    && let Err(error) = game.retry_save()
+                {
+                    window.set_message(format!("Save retry failed: {error}").into());
+                    return;
                 }
                 state.phase = Phase::Saving;
                 window.set_message("Saving...".into());

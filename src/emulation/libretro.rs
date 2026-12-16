@@ -3,14 +3,14 @@
 use crate::games::save::{self, SavePaths};
 use libloading::Library;
 use std::collections::HashMap;
-use std::ffi::{c_char, c_void, CStr, CString};
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::fs;
 use std::marker::PhantomData;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const MAX_BUFFER: usize = 64 * 1024 * 1024;
 const MAX_AUDIO_SAMPLES: usize = 1024 * 1024 / 2;
@@ -337,7 +337,7 @@ unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
             return 0;
         }
         let count = frames.checked_mul(2);
-        if data.is_null() || !count.is_some_and(|n| n <= MAX_AUDIO_SAMPLES - state.audio.len()) {
+        if data.is_null() || count.is_none_or(|n| n > MAX_AUDIO_SAMPLES - state.audio.len()) {
             state.error = Some("invalid or excessive libretro audio buffer".into());
             return 0;
         }
@@ -684,10 +684,10 @@ impl Core {
                 std::ptr::copy_nonoverlapping(data.as_ptr(), memory.cast::<u8>(), data.len())
             };
         }
-        if let Some(data) = state {
-            if !unsafe { (self.functions.unserialize)(data.as_ptr().cast(), data.len()) } {
-                return Err(format!("cannot restore state: {}", paths.state.display()));
-            }
+        if let Some(data) = state
+            && !unsafe { (self.functions.unserialize)(data.as_ptr().cast(), data.len()) }
+        {
+            return Err(format!("cannot restore state: {}", paths.state.display()));
         }
         self.check_error()
     }
@@ -811,14 +811,16 @@ mod tests {
         let rom = fixture.0.join("mock.rom");
         fs::write(&rom, b"rom").unwrap();
 
-        assert!(Core::load(
-            &fixture.0.join("missing.so"),
-            &rom,
-            &fixture.0,
-            &fixture.0,
-            &[]
-        )
-        .is_err());
+        assert!(
+            Core::load(
+                &fixture.0.join("missing.so"),
+                &rom,
+                &fixture.0,
+                &fixture.0,
+                &[]
+            )
+            .is_err()
+        );
         assert!(Core::load(&core, &fixture.0, &fixture.0, &fixture.0, &[]).is_err());
         {
             let mut host = Core::load(&core, &rom, &fixture.0, &fixture.0, &[]).unwrap();
@@ -923,8 +925,12 @@ mod tests {
         }
         let previous_env =
             ["SDL_AUDIODRIVER", "MOCK_KEEP_RUNNING"].map(|name| (name, std::env::var_os(name)));
-        std::env::set_var("SDL_AUDIODRIVER", "dummy");
-        std::env::set_var("MOCK_KEEP_RUNNING", "1");
+        // SAFETY: only this test reads or writes these variables, and it sets them
+        // before starting the game thread that uses them.
+        unsafe {
+            std::env::set_var("SDL_AUDIODRIVER", "dummy");
+            std::env::set_var("MOCK_KEEP_RUNNING", "1");
+        }
         {
             use crate::emulation::game::{Game, Paths, Status};
             use crate::web_cast::Capture;
@@ -985,9 +991,10 @@ mod tests {
             game.request_stop();
         }
         for (name, value) in previous_env {
+            // SAFETY: the game thread has stopped; no other code uses these variables.
             match value {
-                Some(value) => std::env::set_var(name, value),
-                None => std::env::remove_var(name),
+                Some(value) => unsafe { std::env::set_var(name, value) },
+                None => unsafe { std::env::remove_var(name) },
             }
         }
     }

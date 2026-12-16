@@ -22,6 +22,8 @@
 - [ ] Libretro host
 - [ ] Display pipeline
 - [ ] Input mapping
+- [ ] Game library / saves
+- [ ] Remote screen (WebRTC / WebSocket)
 - [ ] FlipCTL UI
 - [ ] Documentation
 - [ ] Build / CI
@@ -35,7 +37,8 @@
 ## How was this tested?
 
 <!-- Commands run and their results, e.g.:
-./scripts/build.sh
+./scripts/flipper --build
+python3 scripts/workflow.py lint
 Docker preview with core/game (what was verified). -->
 
 ## Screenshots

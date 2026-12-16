@@ -4,7 +4,7 @@ use super::super::controller;
 use super::menu::{refresh_menu, return_to_detail_page, set_notice};
 use super::settings::save_profile;
 use super::{GameWindow, Page, State};
-use crate::emulation::input::{Binding, Buttons, InputLayout, PhysicalKey, BUTTON_LABELS};
+use crate::emulation::input::{BUTTON_LABELS, Binding, Buttons, InputLayout, PhysicalKey};
 use flipctl_app::Key;
 
 /// Opens a controller preview using the selected game's saved input layout.

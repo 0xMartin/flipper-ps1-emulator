@@ -29,17 +29,26 @@ asks before importing it. You can build the AppImage without importing the OS.
 
 ## Validate your changes
 
-Run the project build and Rust test suite:
+Run the project build and Rust test suite, then the formatting and Clippy
+checks used by CI:
 
 ```sh
-./scripts/build.sh --build
+./scripts/flipper --build
+python3 scripts/workflow.py lint
+```
+
+Changes to `scripts/` or the remote-screen viewer also have quick tests:
+
+```sh
+python3 -m unittest discover -s scripts/tests
+node --test src/web_cast/viewer.test.cjs
 ```
 
 For changes to the local emulator workflow, also run the preview when a
 compatible Docker environment is available:
 
 ```sh
-./scripts/build.sh --emulator
+./scripts/flipper --emulator
 ```
 
 Describe the exact checks you ran in your pull request. If you did not test on
@@ -59,6 +68,15 @@ include copyrighted game images, BIOS files, or third-party emulator cores;
 these must be obtained and distributed by users separately.
 CI rejects tracked content in `roms/`, `system/`, and `saves/` (except for
 their empty `.gitkeep` directory placeholders).
+
+## Releasing (maintainers)
+
+1. Bump `version` in `Cargo.toml` (and the matching entry in `Cargo.lock`)
+   and merge it to `main`.
+2. Wait for CI to pass on that commit.
+3. Run the **Release** workflow. It reads the version from `Cargo.toml`,
+   refuses to run if `v<version>` already exists or CI has not passed, then
+   builds and publishes the AppImage with its SHA-256 checksum.
 
 ## Code of conduct
 

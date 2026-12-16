@@ -1,12 +1,9 @@
 name: Release
 
+# The version comes from Cargo.toml; bump it there (and in Cargo.lock) first.
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: "Release version without v (e.g. 0.1.0)"
-        required: true
-        type: string
       prerelease:
         description: "Mark as pre-release"
         required: false
@@ -15,25 +12,46 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   release:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - name: Validate version
-        env:
-          VERSION: ${{ inputs.version }}
+      - name: Read version from Cargo.toml
+        id: version
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || exit 1
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          echo "Releasing v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check that the release does not exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists; bump the version in Cargo.toml."
+            exit 1
+          fi
+      - name: Require a successful CI run for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success \
+            --json databaseId --jq length)
+          if [ "$passed" = 0 ]; then
+            echo "::error::CI has not passed for $GITHUB_SHA; wait for it or rerun CI."
+            exit 1
+          fi
       - name: Check that PS1 content is not committed
-        run: python3 scripts/check-no-ps1-content.py
-      - name: Test and build AppImage
-        run: ./scripts/build.sh
+        run: ./scripts/check-no-ps1-content
+      - name: Build AppImage (tests already passed in CI)
+        run: python3 scripts/workflow.py build --skip-tests
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           sha256sum build/flipper-ps1-aarch64.fap.AppImage > build/flipper-ps1-aarch64.fap.AppImage.sha256

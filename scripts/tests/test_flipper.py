@@ -5,12 +5,15 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
+SCRIPTS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SCRIPTS))
 
-path = Path(__file__).with_name("build.sh")
-loader = importlib.machinery.SourceFileLoader("build_workflow", str(path))
+path = SCRIPTS / "flipper"
+loader = importlib.machinery.SourceFileLoader("flipper_launcher", str(path))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 workflow = importlib.util.module_from_spec(spec)
 loader.exec_module(workflow)
@@ -43,6 +46,44 @@ class WorkflowTests(unittest.TestCase):
              patch.object(workflow.subprocess, "Popen") as popen:
             preview.start_audio()
             popen.assert_not_called()
+
+    def test_audio_relay_drops_audio_only_while_the_player_is_behind(self):
+        backlog = [0]
+
+        class Source:
+            chunks = [b"\x01" * 4096, b"\x02" * 4096, b"\x03" * 4096, b""]
+
+            def read1(self, _size):
+                chunk = self.chunks.pop(0)
+                backlog[0] = workflow.AUDIO_PIPE_LIMIT + 1 if chunk[:1] == b"\x02" else 0
+                return chunk
+
+        class Sink:
+            def __init__(self):
+                self.data, self.closed = b"", False
+
+            def write(self, data):
+                self.data += data
+
+            def flush(self):
+                pass
+
+            def close(self):
+                self.closed = True
+
+        sink = Sink()
+        workflow.relay_audio(Source(), sink, lambda: backlog[0])
+        self.assertEqual(sink.data, b"\x01" * 4096 + b"\x03" * 4096)
+        self.assertTrue(sink.closed)
+
+    def test_pipe_backlog_counts_unread_bytes(self):
+        read_end, write_end = os.pipe()
+        try:
+            os.write(write_end, bytes(5000))
+            self.assertEqual(workflow.pipe_backlog(read_end), 5000)
+        finally:
+            os.close(read_end)
+            os.close(write_end)
 
     def test_import_requires_confirmation(self):
         with patch.object(workflow.workflow, "image_ready", return_value=False), \
@@ -117,7 +158,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "cast-webrtc"}), "cast-webrtc")
         generic = copy.deepcopy(config)
         generic.pop("cast")
-        generic["build"].pop("cargo_features")
+        generic["build"].pop("cargo_features", None)
         self.assertEqual(workflow.workflow.cast_args(generic, {}), [])
         self.assertEqual(workflow.workflow.cargo_features(generic, {}), "")
         generic["cast"] = {"enabled": True, "bind": "127.0.0.1", "http_port": 19002}
@@ -142,18 +183,6 @@ class ConfigurationTests(unittest.TestCase):
                 workflow.workflow.cast_args(config, {name: value})
         with self.assertRaises(ValueError):
             workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "$(bad)"})
-
-    def test_cargo_env_passes_build_time_variables(self):
-        config = workflow.workflow.load_config()
-        self.assertEqual(workflow.workflow.cargo_env_args(config), ["-e", "PS1_CAST_MAX_VIEWERS=2"])
-        generic = copy.deepcopy(config)
-        generic["build"].pop("cargo_env")
-        self.assertEqual(workflow.workflow.cargo_env_args(generic), [])
-        for name, value in [("CARGO_HOME", "/x"), ("APP_NAME", "x"), ("bad-name", "1"),
-                            ("PS1_CAST_MAX_VIEWERS", True), ("PS1_CAST_MAX_VIEWERS", "1\n2")]:
-            generic["build"]["cargo_env"] = {name: value}
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                workflow.workflow.cargo_env_args(generic)
 
     def test_cast_run_preserves_local_preview_and_security_flags(self):
         config = workflow.workflow.load_config()

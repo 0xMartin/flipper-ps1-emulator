@@ -2,8 +2,8 @@
 
 use super::{Capture, CastTransport, Config, Pcm, Status, TransportMode, Video};
 use axum::extract::{
-    ws::{Message, WebSocket},
     State, WebSocketUpgrade,
+    ws::{Message, WebSocket},
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, watch, Semaphore};
+use tokio::sync::{Semaphore, broadcast, watch};
 
 const DEADLINE: Duration = Duration::from_millis(750);
 const AUDIO_HISTORY: usize = 16;
@@ -244,10 +244,10 @@ fn encode_loop(
                 transport.video(frame)?;
             }
         }
-        if let Some(audio) = capture.audio.pop() {
-            if super::timestamp().saturating_sub(audio.timestamp) <= 100 {
-                transport.audio(audio)?;
-            }
+        if let Some(audio) = capture.audio.pop()
+            && super::timestamp().saturating_sub(audio.timestamp) <= 100
+        {
+            transport.audio(audio)?;
         }
         if Instant::now() >= next_telemetry {
             let measurements = telemetry.sample();
@@ -440,12 +440,12 @@ async fn offer(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::web_cast::config::NetworkMode;
     use crate::web_cast::Session;
+    use crate::web_cast::config::NetworkMode;
     use futures_util::{SinkExt, StreamExt};
     use std::io::{Read, Write};
     use std::net::{Ipv4Addr, TcpStream};
-    use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message as ClientMessage};
+    use tokio_tungstenite::tungstenite::{Message as ClientMessage, client::IntoClientRequest};
 
     fn config(mode: TransportMode, port: u16) -> Config {
         Config {
@@ -685,9 +685,11 @@ mod tests {
         .unwrap();
         assert_eq!((packet.len() - 13) / 2, 160);
         assert_eq!(i16::from_le_bytes(packet[13..15].try_into().unwrap()), 6);
-        assert!(audio_packet([chunk(0, 8000, 0, now.saturating_sub(1000))])
-            .unwrap()
-            .is_none());
+        assert!(
+            audio_packet([chunk(0, 8000, 0, now.saturating_sub(1000))])
+                .unwrap()
+                .is_none()
+        );
         assert!(audio_packet([chunk(0, 0, 0, now)]).is_err());
     }
 

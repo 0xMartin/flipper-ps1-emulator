@@ -64,7 +64,7 @@ impl Audio {
     /// Clears stale buffered audio after an overrun. An odd sample count or
     /// unconfigured output is rejected.
     pub fn submit(&mut self, samples: &[i16]) -> Result<(), String> {
-        if samples.len() % 2 != 0 {
+        if !samples.len().is_multiple_of(2) {
             return Err("audio must contain interleaved stereo samples".into());
         }
         if samples.len() > u32::MAX as usize / std::mem::size_of::<i16>() {

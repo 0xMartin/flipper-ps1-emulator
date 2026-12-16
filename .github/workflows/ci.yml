@@ -14,13 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  scripts:
+    name: Scripts and viewer tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check that PS1 content is not committed
+        run: ./scripts/check-no-ps1-content
+      - name: Test build workflow scripts
+        run: python3 -m unittest discover -s scripts/tests
+      - name: Test remote-screen viewer
+        run: node --test src/web_cast/viewer.test.cjs
+
+  rust:
+    name: Lint, test and build
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - name: Check that PS1 content is not committed
-        run: python3 scripts/check-no-ps1-content.py
-      - name: Test build workflow scripts
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      - name: Test and build Flipper PS1
-        run: ./scripts/build.sh
+      - name: Check formatting and Clippy
+        run: python3 scripts/workflow.py lint
+      - name: Test and build AppImage
+        run: ./scripts/flipper --build

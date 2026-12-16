@@ -1,8 +1,8 @@
 # To change releases, update the URL and both SHA-256 values together.
 [os]
-url = "https://dl-linux-images.flipp.dev/full-img/2520/debian-512-sige5-2520.img.zst"
-archive_sha256 = "eb46d5fab7810cb3111aeb421edc32e2b817e4e07ef4936d3bc4b89977df96fe"
-image_sha256 = "dfd83a6f2b3f4638805a7bbd355f3d932645421ba6e0635cac8ea10eff016eb1"
+url = "https://dl-linux-images.flipp.dev/full-img/2524/debian-512-sige5-2524.img.zst"
+archive_sha256 = "b8bacc53f82068b76a9c70a7e3f5cbde30d7a53f1e22f524d8bf9852c36f59c1"
+image_sha256 = "84b7bc435d8062737b67a13df10bb8280f0db2c2b482eef2310805b4c50f460e"
 partition_offset = 67108864
 subvolume = "@Basic"
 
@@ -10,18 +10,13 @@ subvolume = "@Basic"
 name = "flipper-ps1"
 
 [build]
-dockerfile = "scripts/Dockerfile"
+dockerfile = "scripts/docker/Dockerfile"
 image = "flipper-ps1-rust-build:local"
 tools_dir = "build/flipctl-tools"
 cargo_home = "build/rust-cargo"
 target_dir = "build/rust-ui"
 packaging_files = ["packaging/flipctl/AppRun", "packaging/flipctl/app.toml", "packaging/flipctl/ps1.desktop", "packaging/flipctl/ps1.svg", "packaging/flipctl/ps1.png"]
-# Standard builds include both WebSocket and H.264/Opus WebRTC. "cast-webrtc" is optional.
-cargo_features = ["cast-webrtc"]
-
-[build.cargo_env]
-# Compile-time limit of simultaneous remote viewers (WebSocket or WebRTC), 1-8.
-PS1_CAST_MAX_VIEWERS = 2
+# Cargo features come from Cargo.toml defaults (WebSocket + H.264/Opus WebRTC).
 
 [emulator]
 port = 18899

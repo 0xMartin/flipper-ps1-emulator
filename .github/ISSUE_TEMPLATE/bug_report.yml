@@ -1,0 +1,72 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not attach BIOS files, game images, or other copyrighted content.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the preview with ./scripts/flipper --emulator
+        2. Open game ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where does it happen?
+      options:
+        - Docker preview
+        - Physical Flipper One
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Game library / saves
+        - Emulation (libretro core, display, audio)
+        - Input / controller
+        - Remote screen (WebRTC / WebSocket)
+        - FlipCTL UI
+        - Build scripts / Docker preview
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version or commit
+      placeholder: v0.2.1 or commit SHA
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host system (for the Docker preview)
+      placeholder: macOS 15, Apple Silicon, Docker Desktop 4.x
+  - type: input
+    id: viewer
+    attributes:
+      label: Remote-screen viewer (if relevant)
+      placeholder: Transport (WebRTC/WebSocket), browser or TV model
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of the `logs` launcher command or other relevant output.
+      render: text

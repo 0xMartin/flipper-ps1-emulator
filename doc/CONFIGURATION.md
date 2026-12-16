@@ -1,9 +1,12 @@
 # Build and preview configuration
 
 The project-specific configuration lives in the repository-root
-[`flipper-build.toml`](../flipper-build.toml). The shared workflow is
+[`Flipper.toml`](../Flipper.toml). It configures the Flipper environment
+around the app (OS image, Docker build, packaging, preview); the app itself is
+configured by `Cargo.toml` and `.cargo/config.toml` (see
+[Building](BUILDING.md#where-the-configuration-lives)). The shared workflow is
 implemented in [`scripts/workflow.py`](../scripts/workflow.py); the managed
-interactive launcher is [`scripts/build.sh`](../scripts/build.sh).
+interactive launcher is [`scripts/flipper`](../scripts/flipper).
 
 ## Flipper OS release
 
@@ -21,7 +24,7 @@ To check for the latest regular official build for the configured image
 variant and update the configuration interactively, run:
 
 ```sh
-./scripts/update-os.py
+./scripts/update-os
 ```
 
 The script displays the current and latest build numbers and asks before
@@ -60,19 +63,19 @@ the image and a warning is shown when the image is used.
 - `[build].tools_dir`, `cargo_home`, and `target_dir` select local build/cache
   paths, relative to the project root.
 - `[build].packaging_files` lists files copied into the AppImage.
-- `[build].cargo_features` is an optional array of Cargo feature names.
-  This project sets `["cast-webrtc"]`; Cargo also enables it by default,
-  so standard builds include both WebSocket and WebRTC.
+- `[build].cargo_features` is an optional array of extra Cargo feature names.
+  This project does not set it: `cast-webrtc` is a Cargo default feature in
+  `Cargo.toml`, so standard builds include both WebSocket and WebRTC.
   `FLIPPER_CARGO_FEATURES` overrides it with comma-separated names (empty
   clears the configured feature list, but does not disable Cargo default
   features). This mechanism is generic, not PS1-specific.
-- `[build.cargo_env]` is an optional table of compile-time environment
-  variables passed to `cargo test`/`cargo build` (uppercase names; `CARGO*`
-  and the packaging variables are reserved). This project sets
-  `PS1_CAST_MAX_VIEWERS = 2`: the maximum number of simultaneous remote
-  viewers for both WebSocket and WebRTC (1–8, default 2 when unset). Extra
-  viewers are rejected (HTTP 503 / "Maximum WebRTC viewers reached"). Changing
-  it requires a rebuild.
+
+The maximum number of simultaneous remote viewers (WebSocket and WebRTC) is a
+compile-time setting in `.cargo/config.toml` (`[env] PS1_CAST_MAX_VIEWERS`,
+1–8, default 2). Cargo applies it to every build, inside or outside the
+workflow; an environment variable of the same name overrides it. Extra viewers
+are rejected (HTTP 503 / "Maximum WebRTC viewers reached"). Changing it
+requires a rebuild.
 
 A custom WebSocket-only build can use `cargo build --no-default-features`
 inside the Linux Rust build environment; its remote menu then defaults to

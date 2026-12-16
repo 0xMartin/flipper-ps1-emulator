@@ -55,8 +55,8 @@ See [remote-screen usage](doc/USAGE.md#play-on-remote-screen) and
 ## Build and preview
 
 ```sh
-./scripts/build.sh --build
-./scripts/build.sh --emulator
+./scripts/flipper --build
+./scripts/flipper --emulator
 ```
 
 The first command tests and builds the ARM64 AppImage. The second builds the

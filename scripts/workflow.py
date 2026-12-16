@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared build and preview operations configured by flipper-build.toml."""
+"""Shared build and preview operations configured by Flipper.toml."""
 
 import argparse
 import hashlib
@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = ROOT / "flipper-build.toml"
+CONFIG_PATH = ROOT / "Flipper.toml"
 LABEL = "org.flipper-workflow.os"
 LEGACY_IMAGE = "flipper-os-local:latest"
 
@@ -68,7 +68,6 @@ def load_config(path=CONFIG_PATH):
     if type(emulator["port"]) is not int or not 1 <= emulator["port"] <= 65535:
         raise ValueError("emulator.port must be between 1 and 65535")
     cargo_features(config)
-    cargo_env_args(config)
     cast_args(config, {})
     for key in ("runtime_dockerfile", "vulkan_icd"):
         if key in emulator and (not isinstance(emulator[key], str) or not emulator[key]):
@@ -110,25 +109,6 @@ def cargo_features(config, environment=None):
     if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", feature) for feature in features):
         raise ValueError("Invalid Cargo feature name")
     return ",".join(features)
-
-
-RESERVED_BUILD_ENV = {"APP_NAME", "APPIMAGE_TOOL", "APPIMAGE_RUNTIME"}
-
-
-def cargo_env_args(config):
-    """Return `-e NAME=value` arguments for compile-time variables in `build.cargo_env`."""
-    variables = config["build"].get("cargo_env", {})
-    if not isinstance(variables, dict):
-        raise ValueError("build.cargo_env must be a table")
-    args = []
-    for name, value in variables.items():
-        if (not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or name.startswith("CARGO")
-                or name in RESERVED_BUILD_ENV):
-            raise ValueError(f"build.cargo_env name {name!r} is invalid or reserved")
-        if type(value) is bool or not isinstance(value, (str, int)) or "\n" in str(value):
-            raise ValueError(f"build.cargo_env.{name} must be a string or integer")
-        args += ["-e", f"{name}={value}"]
-    return args
 
 
 def cast_args(config, environment=None):
@@ -386,13 +366,37 @@ def fetch_tool(directory, name, url, expected):
     return target
 
 
-def build_app(config):
+def run_in_build_container(config, script, *script_args, env=()):
+    """Build the Rust builder image and run `script` with Cargo caches in the project."""
+    build = config["build"]
+    (ROOT / build["cargo_home"]).mkdir(parents=True, exist_ok=True)
+    (ROOT / build["target_dir"]).mkdir(parents=True, exist_ok=True)
+    run(["docker", "build", "--platform", "linux/arm64", "-t", build["image"],
+         "-f", ROOT / build["dockerfile"], (ROOT / build["dockerfile"]).parent])
+    environment = [f"CARGO_HOME=/src/{build['cargo_home']}",
+                   f"CARGO_TARGET_DIR=/src/{build['target_dir']}",
+                   f"APP_NAME={config['app']['name']}",
+                   f"CARGO_FEATURES={cargo_features(config)}", *env]
+    run(["docker", "run", "--rm", "--platform", "linux/arm64",
+         "--mount", f"type=bind,src={ROOT},dst=/src",
+         "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=1g",
+         *(arg for item in environment for arg in ("-e", item)),
+         "-w", "/src", build["image"], "sh", "-ec", script, "sh", *script_args])
+
+
+def lint_app(config):
+    """Check Rust formatting and fail on any Clippy warning."""
+    run_in_build_container(config, r'''
+cargo fmt --check
+cargo clippy --locked --release --all-targets --features "$CARGO_FEATURES" -- -D warnings
+''')
+
+
+def build_app(config, skip_tests=False):
     build = config["build"]
     app = config["app"]["name"]
     tools = ROOT / build["tools_dir"]
     tools.mkdir(parents=True, exist_ok=True)
-    (ROOT / build["cargo_home"]).mkdir(parents=True, exist_ok=True)
-    (ROOT / build["target_dir"]).mkdir(parents=True, exist_ok=True)
     tool = fetch_tool(tools, "appimagetool-aarch64.AppImage",
                       "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage",
                       "f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158")
@@ -400,11 +404,8 @@ def build_app(config):
                          "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64",
                          "00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444")
     tool.chmod(tool.stat().st_mode | 0o111)
-    run(["docker", "build", "--platform", "linux/arm64", "-t", build["image"],
-         "-f", ROOT / build["dockerfile"], ROOT / "scripts"])
-    build_script = r'''
-cargo test --locked --release --features "$CARGO_FEATURES"
-cargo build --locked --release --features "$CARGO_FEATURES"
+    tests = "" if skip_tests else 'cargo test --locked --release --features "$CARGO_FEATURES"\n'
+    build_script = tests + r'''cargo build --locked --release --features "$CARGO_FEATURES"
 stage=/tmp/flipper-appdir
 mkdir "$stage"
 for file in "$@"; do cp "$file" "$stage/"; done
@@ -414,18 +415,10 @@ ARCH=aarch64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGE_TOOL" -n \
     --runtime-file "$APPIMAGE_RUNTIME" "$stage" /tmp/output.AppImage
 cp /tmp/output.AppImage "/src/build/$APP_NAME-aarch64.fap.AppImage"
 '''
-    run(["docker", "run", "--rm", "--platform", "linux/arm64",
-         "--mount", f"type=bind,src={ROOT},dst=/src",
-         "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=1g",
-         "-e", f"CARGO_HOME=/src/{build['cargo_home']}",
-         "-e", f"CARGO_TARGET_DIR=/src/{build['target_dir']}",
-         "-e", f"APP_NAME={app}",
-         "-e", f"CARGO_FEATURES={cargo_features(config)}",
-         *cargo_env_args(config),
-         "-e", f"APPIMAGE_TOOL=/src/{tool.relative_to(ROOT)}",
-         "-e", f"APPIMAGE_RUNTIME=/src/{runtime.relative_to(ROOT)}",
-         "-w", "/src", build["image"], "sh", "-ec", build_script, "sh",
-         *build["packaging_files"]])
+    run_in_build_container(
+        config, build_script, *build["packaging_files"],
+        env=(f"APPIMAGE_TOOL=/src/{tool.relative_to(ROOT)}",
+             f"APPIMAGE_RUNTIME=/src/{runtime.relative_to(ROOT)}"))
     print(f"Built {ROOT / 'build' / (app + '-aarch64.fap.AppImage')}", flush=True)
 
 
@@ -466,7 +459,7 @@ def run_emulator(config, ui_only=False):
     if not port.isdecimal() or not 1 <= int(port) <= 65535:
         raise ValueError("FLIPPER_PORT must be between 1 and 65535")
     if not image_ready(config):
-        raise RuntimeError("Configured Flipper OS image is missing; run scripts/build.sh --emulator.")
+        raise RuntimeError("Configured Flipper OS image is missing; run scripts/flipper --emulator.")
     if subprocess.run(["docker", "container", "inspect", name], stdout=subprocess.DEVNULL,
                       stderr=subprocess.DEVNULL).returncode == 0:
         raise RuntimeError(f"Container {name} already exists; it will not be modified.")
@@ -476,7 +469,8 @@ def run_emulator(config, ui_only=False):
         image = f"{app}-runtime:os-{os_identity(config)[:24]}"
         run(["docker", "build", "--platform", "linux/arm64", "-t", image,
              "--build-arg", f"FLIPPER_OS_IMAGE={os_image(config)}",
-             "-f", ROOT / emulator["runtime_dockerfile"], ROOT / "scripts"])
+             "-f", ROOT / emulator["runtime_dockerfile"],
+             (ROOT / emulator["runtime_dockerfile"]).parent])
     if emulator.get("vulkan_icd"):
         args += ["-e", f"VK_ICD_FILENAMES={emulator['vulkan_icd']}"]
     setup = r'''
@@ -494,7 +488,7 @@ exec dbus-run-session -- /bin/sh /opt/entrypoint.sh
          "--tmpfs", "/tmp:rw,exec,nosuid,nodev,mode=1777,size=512m",
          "--tmpfs", "/run:rw,nosuid,nodev,mode=755,size=16m",
          "--tmpfs", "/home/user:rw,exec,nosuid,nodev,uid=1000,gid=1000,mode=755,size=64m",
-         "--mount", f"type=bind,src={ROOT / 'scripts/entrypoint.sh'},dst=/opt/entrypoint.sh,readonly",
+         "--mount", f"type=bind,src={ROOT / 'scripts/docker/entrypoint.sh'},dst=/opt/entrypoint.sh,readonly",
          *args, "-e", "HOME=/home/user", "-e", "XDG_RUNTIME_DIR=/tmp/flipctl-run",
          "-e", "PULSE_SERVER=unix:/tmp/flipctl-run/pulse/native",
          "-e", "APPIMAGE_EXTRACT_AND_RUN=1", "-e", f"APP_NAME={app}",
@@ -521,7 +515,9 @@ exec dbus-run-session -- /bin/sh /opt/entrypoint.sh
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "import-os", "run", "verify-os", "verify-inputs"))
+    parser.add_argument("action", choices=("build", "lint", "import-os", "run", "verify-os", "verify-inputs"))
+    parser.add_argument("--skip-tests", action="store_true",
+                        help="build without running cargo test (for already-tested commits)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ui-only", action="store_true")
     mode.add_argument("--deploy", action="store_true")
@@ -530,8 +526,12 @@ def main():
         config = load_config()
         if (args.ui_only or args.deploy) and args.action != "run":
             raise ValueError("--ui-only and --deploy are only valid for run")
+        if args.skip_tests and args.action != "build":
+            raise ValueError("--skip-tests is only valid for build")
         if args.action == "build":
-            build_app(config)
+            build_app(config, args.skip_tests)
+        elif args.action == "lint":
+            lint_app(config)
         elif args.action == "import-os":
             import_os(config)
         elif args.action == "verify-os":
