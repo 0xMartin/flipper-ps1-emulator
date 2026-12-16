@@ -50,6 +50,21 @@ Preview audio is optional and requires `ffplay` on the host. Install FFmpeg
 if desired; otherwise, the app continues without host audio. The managed
 launcher reports audio setup errors in the terminal.
 
+Audio is kept close to live (about 0.1–0.2 s): if the host player falls
+behind, the launcher drops the backlog and prints `Host audio fell behind`.
+Frequent warnings point to an overloaded host. Bluetooth headphones add their
+own delay.
+
+## Files in `build/` are owned by root (Linux)
+
+Older versions ran the build container as root, so on native Linux Docker the
+Cargo caches in `build/` may belong to root. Builds now run as your user;
+fix the existing files once:
+
+```sh
+sudo chown -R "$(id -u):$(id -g)" build saves
+```
+
 ## The game does not launch
 
 Confirm that the core is an ARM64 `pcsx_rearmed_libretro.so`, that the ROM

@@ -64,7 +64,8 @@ app and launches a local FlipCTL preview in Docker.
 
 > [!WARNING]
 > The Docker preview workflow has currently been tested only on macOS with
-> Apple Silicon (ARM64). Other host platforms are not yet verified.
+> Apple Silicon (ARM64). Linux hosts are supported but not yet verified; see
+> the [Linux notes](doc/BUILDING.md#linux-hosts).
 
 ## Documentation
 

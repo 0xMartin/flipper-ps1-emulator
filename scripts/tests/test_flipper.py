@@ -189,6 +189,7 @@ class ConfigurationTests(unittest.TestCase):
         with patch.dict(os.environ, {"FLIPPER_CAST_ENABLED": "1", "FLIPPER_CAST_BIND": "0.0.0.0"}, clear=True), \
              patch.object(workflow.workflow, "image_ready", return_value=True), \
              patch.object(workflow.workflow, "deployment_args", return_value=[]), \
+             patch.object(workflow.workflow, "host_ids", return_value=(1000, 1000)), \
              patch.object(workflow.workflow.subprocess, "run", side_effect=[
                  subprocess.CompletedProcess([], 1), subprocess.CompletedProcess([], 0)]), \
              patch.object(workflow.workflow, "run") as run:
@@ -197,10 +198,40 @@ class ConfigurationTests(unittest.TestCase):
         for flag in ("--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"):
             self.assertIn(flag, args)
         self.assertEqual(args[args.index("--user") + 1], "1000:1000")
+        self.assertFalse(any("/etc/passwd" in arg for arg in args))
         self.assertIn("127.0.0.1:18899:8899", args)
         self.assertIn("0.0.0.0:18900:18900/tcp", args)
         self.assertNotIn("--privileged", args)
         self.assertEqual(args[args.index("--name") + 1], config["app"]["name"])
+
+    def test_containers_run_as_the_host_user(self):
+        with patch.object(workflow.workflow.os, "getuid", return_value=1001), \
+             patch.object(workflow.workflow.os, "getgid", return_value=1002):
+            self.assertEqual(workflow.workflow.host_ids(), (1001, 1002))
+        with patch.object(workflow.workflow.os, "getuid", return_value=0):
+            self.assertEqual(workflow.workflow.host_ids(), (1000, 1000))
+
+    def test_other_host_ids_get_passwd_and_group_entries(self):
+        image_files = {"/etc/passwd": "root:x:0:0::/root:/bin/sh\nuser:x:1000:1000::/home/user:/bin/bash\n",
+                       "/etc/group": "root:x:0:\ndialout:x:20:\n"}
+
+        def cat(args, **_kwargs):
+            return subprocess.CompletedProcess(args, 0, image_files[args[-1]])
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(workflow.workflow, "ROOT", Path(directory)), \
+             patch.object(workflow.workflow.subprocess, "run", side_effect=cat):
+            self.assertEqual(workflow.workflow.identity_mounts("image", 1000, 1000), [])
+            args = workflow.workflow.identity_mounts("image", 501, 20)
+            identity = Path(directory) / "build" / "preview-identity"
+            passwd = (identity / "passwd").read_text()
+            group = (identity / "group").read_text()
+        self.assertIn("flipper:x:501:20:", passwd)
+        self.assertIn("user:x:1000:1000:", passwd)
+        self.assertEqual(group, image_files["/etc/group"])
+        self.assertTrue(all(arg.endswith(",readonly") for arg in args[1::2]))
+        self.assertEqual([arg.split("dst=")[1] for arg in args[1::2]],
+                         ["/etc/passwd,readonly", "/etc/group,readonly"])
 
     def test_release_identity_changes_with_every_os_setting(self):
         config = workflow.workflow.load_config()
