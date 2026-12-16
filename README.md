@@ -2,7 +2,7 @@
   <img src="doc/img/title.png" alt="Flipper PS1" width="100%">
 </p>
 
-<p align="center">PlayStation 1 emulator frontend for Flipper One</p>
+<p align="center">Unofficial PlayStation 1 emulator frontend for Flipper One</p>
 
 <p align="center">
   <a href="https://github.com/0xMartin/flipper-ps1-emulator/actions/workflows/ci.yml"><img src="https://github.com/0xMartin/flipper-ps1-emulator/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -13,10 +13,11 @@
 
 <p align="center"><sub>Uses the libretro interface also used by RetroArch, with an external PCSX-ReARMed core.</sub></p>
 
-Flipper PS1 brings a controller-friendly PS1 game library and emulator frontend
-to Flipper One. Browse games, configure controls and display options, and
-manage per-game saves from the device's compact interface. The emulator core,
-BIOS files, and games are supplied separately and are not included.
+Flipper PS1 is an unofficial, community-made app that brings a
+controller-friendly PS1 game library and emulator frontend to Flipper One.
+Browse games, configure controls and display options, and manage per-game
+saves from the device's compact interface. The emulator core, BIOS files, and
+games are supplied separately and are not included.
 
 <p align="center">
   <img src="doc/img/menu_and_game.png" alt="Flipper PS1 game library and in-game display" width="100%">
