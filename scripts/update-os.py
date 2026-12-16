@@ -103,7 +103,7 @@ def update_config(path, original, values):
         raise ValueError("Updated configuration validation failed.")
     if path.read_bytes() != original:
         raise RuntimeError("Configuration changed during update; refusing to overwrite it.")
-    fd, filename = tempfile.mkstemp(prefix=".flipper-build-", dir=path.parent)
+    fd, filename = tempfile.mkstemp(prefix=".flipper-", dir=path.parent)
     temp = Path(filename)
     try:
         with os.fdopen(fd, "wb") as file:

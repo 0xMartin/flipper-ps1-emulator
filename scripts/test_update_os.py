@@ -82,7 +82,7 @@ read_only = true
 
     def test_declined_update_does_not_download_or_modify(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "flipper-build.toml"
+            path = Path(directory) / "flipper.toml"
             path.write_bytes(self.original)
             with patch.object(workflow, "CONFIG_PATH", path), \
                  patch.object(updater, "find_update", return_value=(2515, 2520, self.entry)), \
@@ -96,7 +96,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "flipper.toml"
             path.write_bytes(original)
 
             def fake_run(args, **kwargs):
@@ -128,7 +128,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "flipper.toml"
             path.write_bytes(original)
             def fake_run(args, **kwargs):
                 if args[0] == "curl":
@@ -152,7 +152,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "flipper.toml"
             path.write_bytes(original)
             def fake_run(args, **kwargs):
                 if args[0] == "curl":
@@ -178,7 +178,7 @@ read_only = true
         for approved in (False, True):
             with self.subTest(approved=approved), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                path = root / "flipper-build.toml"
+                path = root / "flipper.toml"
                 path.write_bytes(original)
                 cache = root / "build" / "os-images"
                 cache.mkdir(parents=True)
@@ -208,7 +208,7 @@ read_only = true
         original = self.original
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "flipper-build.toml"
+            path = root / "flipper.toml"
             path.write_bytes(original)
             cache = root / "build" / "os-images"
             cache.mkdir(parents=True)

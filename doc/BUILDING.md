@@ -3,6 +3,22 @@
 The app is built as a Linux ARM64 AppImage using a Docker-based Rust toolchain.
 The host does not need a local Rust installation.
 
+## Where the configuration lives
+
+The configuration is split into two parts by purpose; no setting is defined
+in both.
+
+| File | What it configures |
+| --- | --- |
+| [`Cargo.toml`](../Cargo.toml) | The Rust app itself: package, dependencies, and Cargo features (`cast-webrtc` is a default feature). |
+| [`.cargo/config.toml`](../.cargo/config.toml) | Compile-time app settings passed by Cargo, such as `PS1_CAST_MAX_VIEWERS` (remote viewer limit). |
+| [`flipper.toml`](../flipper.toml) | The Flipper environment around the app: OS image, Docker build image and caches, AppImage packaging, and the emulated preview (ports, cast, mounts). |
+
+Plain `cargo build` / `cargo test` use only the first two files. The scripts
+in `scripts/` read `flipper.toml` and run Cargo inside Docker, which picks up
+the same `Cargo.toml` and `.cargo/config.toml`. See
+[Configuration](CONFIGURATION.md) for every `flipper.toml` key.
+
 ## Requirements
 
 - Python 3.11 or newer (the launcher and shared workflow use Python 3.11's
@@ -49,7 +65,7 @@ starts a managed FlipCTL Docker preview. On first use, the launcher asks
 whether to import the configured OS. The disk image is several gigabytes and
 is read by a privileged helper container mounted read-only; it is not booted.
 Both the compressed archive and decompressed image are checked against the
-SHA-256 values in [`flipper-build.toml`](../flipper-build.toml).
+SHA-256 values in [`flipper.toml`](../flipper.toml).
 
 If the older `flipper-os-local:latest` image is present, the launcher offers
 to use it after explicit confirmation instead of downloading another image.

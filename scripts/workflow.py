@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared build and preview operations configured by flipper-build.toml."""
+"""Shared build and preview operations configured by flipper.toml."""
 
 import argparse
 import hashlib
@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = ROOT / "flipper-build.toml"
+CONFIG_PATH = ROOT / "flipper.toml"
 LABEL = "org.flipper-workflow.os"
 LEGACY_IMAGE = "flipper-os-local:latest"
 

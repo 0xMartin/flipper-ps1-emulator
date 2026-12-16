@@ -1,7 +1,10 @@
 # Build and preview configuration
 
 The project-specific configuration lives in the repository-root
-[`flipper-build.toml`](../flipper-build.toml). The shared workflow is
+[`flipper.toml`](../flipper.toml). It configures the Flipper environment
+around the app (OS image, Docker build, packaging, preview); the app itself is
+configured by `Cargo.toml` and `.cargo/config.toml` (see
+[Building](BUILDING.md#where-the-configuration-lives)). The shared workflow is
 implemented in [`scripts/workflow.py`](../scripts/workflow.py); the managed
 interactive launcher is [`scripts/build.sh`](../scripts/build.sh).
 
