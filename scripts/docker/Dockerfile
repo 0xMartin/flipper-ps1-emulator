@@ -1,4 +1,4 @@
-FROM rust:1.95-bookworm
+FROM rust:1.100-bookworm
 RUN rustup component add clippy rustfmt && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libsdl2-dev cmake && \
