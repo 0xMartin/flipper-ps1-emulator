@@ -5,12 +5,15 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
+SCRIPTS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SCRIPTS))
 
-path = Path(__file__).with_name("build.sh")
-loader = importlib.machinery.SourceFileLoader("build_workflow", str(path))
+path = SCRIPTS / "flipper"
+loader = importlib.machinery.SourceFileLoader("flipper_launcher", str(path))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 workflow = importlib.util.module_from_spec(spec)
 loader.exec_module(workflow)

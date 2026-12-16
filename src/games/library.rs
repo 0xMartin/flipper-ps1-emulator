@@ -27,7 +27,7 @@ pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
     }
 
     let mut paths = Vec::new();
-    collect_games(root, root, &mut paths)?;
+    collect_games(root, &mut paths)?;
     paths.sort_by(|left, right| {
         left.to_string_lossy()
             .to_lowercase()
@@ -95,9 +95,9 @@ pub fn scan_games(root: &Path) -> Result<Vec<GameEntry>, String> {
 
 /// Recursively appends supported regular files found below `directory`.
 ///
-/// `root` anchors the search tree, `directory` is the current directory, and
-/// `games` receives each matching file path. Directory read errors are returned.
-fn collect_games(root: &Path, directory: &Path, games: &mut Vec<PathBuf>) -> Result<(), String> {
+/// `directory` is the current directory, and `games` receives each matching
+/// file path. Directory read errors are returned.
+fn collect_games(directory: &Path, games: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(directory)
         .map_err(|error| format!("cannot read ROM directory {}: {error}", directory.display()))?;
     for entry in entries {
@@ -107,7 +107,7 @@ fn collect_games(root: &Path, directory: &Path, games: &mut Vec<PathBuf>) -> Res
             .file_type()
             .map_err(|error| format!("cannot inspect {}: {error}", entry.path().display()))?;
         if file_type.is_dir() {
-            collect_games(root, &entry.path(), games)?;
+            collect_games(&entry.path(), games)?;
         } else if file_type.is_file() && is_supported_image(&entry.path()) {
             games.push(entry.path());
         }
@@ -290,8 +290,10 @@ mod tests {
     fn rejects_a_missing_rom_directory() {
         let root = TestDirectory::new();
         let missing = root.0.join("missing");
-        assert!(scan_games(&missing)
-            .unwrap_err()
-            .contains("ROM directory does not exist"));
+        assert!(
+            scan_games(&missing)
+                .unwrap_err()
+                .contains("ROM directory does not exist")
+        );
     }
 }

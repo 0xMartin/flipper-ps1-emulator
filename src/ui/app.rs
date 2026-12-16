@@ -10,15 +10,15 @@ mod tests;
 use self::input::{handle_capture_key, handle_layout_test_key, refresh_layout_test};
 use self::menu::{handle_menu_key, refresh_menu};
 use self::session::{blank_frame, close_or_quit, poll_game, request_save, return_to_menu};
+use crate::GameWindow;
 use crate::emulation::game::Game;
 use crate::emulation::input::Buttons;
-use crate::games::library::{scan_games, GameEntry};
-use crate::games::profile::{profile_path, GameProfile};
+use crate::games::library::{GameEntry, scan_games};
+use crate::games::profile::{GameProfile, profile_path};
 use crate::web_cast::{
-    config::{NetworkMode, TransportMode},
     Session,
+    config::{NetworkMode, TransportMode},
 };
-use crate::GameWindow;
 use flipctl_app::Key;
 use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
@@ -253,11 +253,11 @@ fn handle_key(window: &GameWindow, state: &Rc<RefCell<State>>, key: Key, down: b
             }
         }
         (Phase::SaveFailed, Key::Escape, true) => {
-            if let Some(game) = state.game.as_ref() {
-                if let Err(error) = game.discard() {
-                    window.set_message(format!("Cannot discard game: {error}").into());
-                    return;
-                }
+            if let Some(game) = state.game.as_ref()
+                && let Err(error) = game.discard()
+            {
+                window.set_message(format!("Cannot discard game: {error}").into());
+                return;
             }
             return_to_menu(window, &mut state, "Returned without saving.");
         }

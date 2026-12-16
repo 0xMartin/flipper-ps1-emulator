@@ -155,9 +155,11 @@ mod tests {
         let rom = root.0.join("game.iso");
         let system = root.0.join("system");
         fs::write(&rom, []).unwrap();
-        assert!(check(&root.0.join("missing.so"), &rom, &system)
-            .unwrap_err()
-            .contains("Core cannot be inspected"));
+        assert!(
+            check(&root.0.join("missing.so"), &rom, &system)
+                .unwrap_err()
+                .contains("Core cannot be inspected")
+        );
         assert!(check(&core, &rom, &system).unwrap()[0].contains("BIOS"));
         File::create(system.join("scph5501.bin"))
             .unwrap()

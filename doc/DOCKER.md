@@ -74,7 +74,7 @@ localhost FlipCTL preview. To test WebSocket casting from a TV:
 FLIPPER_CAST_ENABLED=1 \
 FLIPPER_CAST_BIND=0.0.0.0 \
 FLIPPER_CAST_ADVERTISE_IP=192.168.1.8 \
-./scripts/build.sh --emulator
+./scripts/flipper --emulator
 ```
 
 Replace `192.168.1.8` with your computer's reachable LAN IPv4 address. Open
@@ -91,7 +91,7 @@ FLIPPER_CAST_ENABLED=1 \
 FLIPPER_CAST_BIND=0.0.0.0 \
 FLIPPER_CAST_UDP_PORT=18901 \
 FLIPPER_CAST_ADVERTISE_IP=192.168.1.8 \
-./scripts/build.sh --emulator
+./scripts/flipper --emulator
 ```
 
 Select WebRTC/LAN on the device. TCP 18900 serves the viewer and signaling;

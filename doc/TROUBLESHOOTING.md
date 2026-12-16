@@ -21,7 +21,7 @@ python3 scripts/workflow.py verify-os
 ```
 
 If you changed the OS settings, the workflow expects a new image tag. Run
-`./scripts/build.sh --emulator` and choose whether to import the configured
+`./scripts/flipper --emulator` and choose whether to import the configured
 release. Do not manually label an unrelated OS image as verified.
 
 ## A required game, core, or directory is missing
@@ -29,7 +29,7 @@ release. Do not manually label an unrelated OS image as verified.
 The launcher validates configured mount sources before starting the
 container. Check the PS1 core, ROM, BIOS, and save paths listed in
 [Installing and using Flipper PS1](USAGE.md), or inspect
-[`flipper.toml`](../flipper.toml) and the `PS1_*` environment
+[`Flipper.toml`](../Flipper.toml) and the `PS1_*` environment
 overrides.
 
 ## The preview port is occupied
@@ -37,7 +37,7 @@ overrides.
 The default preview port is `18899`. Choose a free localhost port:
 
 ```sh
-FLIPPER_PORT=19001 ./scripts/build.sh --emulator
+FLIPPER_PORT=19001 ./scripts/flipper --emulator
 ```
 
 An existing container is never taken over. Set a different container name

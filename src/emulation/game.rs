@@ -167,10 +167,10 @@ impl Drop for Game {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         let _ = self.commands.send(Command::Discard);
-        if let Some(worker) = self.worker.take() {
-            if worker.join().is_err() {
-                eprintln!("PS1 preview emulation thread panicked");
-            }
+        if let Some(worker) = self.worker.take()
+            && worker.join().is_err()
+        {
+            eprintln!("PS1 preview emulation thread panicked");
         }
     }
 }
@@ -238,19 +238,20 @@ fn run(
             .is_some_and(|capture| capture.active.load(Ordering::Acquire));
         audio.set_muted(casting);
         audio.submit(&result.audio)?;
-        if casting && !result.audio.is_empty() {
-            if let Some(capture) = &paths.capture {
-                let limit = core.sample_rate.round() as usize / 20 * 2;
-                let start = result.audio.len().saturating_sub(limit) & !1;
-                capture.audio.push(Pcm {
-                    samples: result.audio[start..].to_vec(),
-                    rate: core.sample_rate.round() as u32,
-                    timestamp: captured_at,
-                    sample_index: sample_index
-                        .checked_add((start / 2) as u64)
-                        .ok_or("Core audio clock overflow")?,
-                });
-            }
+        if casting
+            && !result.audio.is_empty()
+            && let Some(capture) = &paths.capture
+        {
+            let limit = core.sample_rate.round() as usize / 20 * 2;
+            let start = result.audio.len().saturating_sub(limit) & !1;
+            capture.audio.push(Pcm {
+                samples: result.audio[start..].to_vec(),
+                rate: core.sample_rate.round() as u32,
+                timestamp: captured_at,
+                sample_index: sample_index
+                    .checked_add((start / 2) as u64)
+                    .ok_or("Core audio clock overflow")?,
+            });
         }
         sample_index = sample_index
             .checked_add((result.audio.len() / 2) as u64)
@@ -262,13 +263,11 @@ fn run(
                 .map_err(|_| "preview update state is poisoned")?;
             update.frame = Some(pixels);
             drop(update);
-            if casting {
-                if let Some(capture) = &paths.capture {
-                    capture.video.push(Video {
-                        frame,
-                        timestamp: captured_at,
-                    });
-                }
+            if casting && let Some(capture) = &paths.capture {
+                capture.video.push(Video {
+                    frame,
+                    timestamp: captured_at,
+                });
             }
         }
         if result.shutdown {

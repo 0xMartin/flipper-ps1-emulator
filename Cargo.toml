@@ -1,7 +1,12 @@
 [package]
 name = "flipper-ps1"
 version = "0.2.1"
-edition = "2021"
+edition = "2024"
+rust-version = "1.95"
+description = "PlayStation 1 emulator frontend (libretro host) for Flipper One"
+license = "MIT"
+repository = "https://github.com/0xMartin/flipper-ps1-emulator"
+readme = "README.md"
 publish = false
 
 [features]

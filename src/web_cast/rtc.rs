@@ -1,28 +1,29 @@
 //! Feature-gated H.264/Opus WebRTC with local ICE and one explicitly bound UDP port.
 
 use super::{CastTransport, Config, Pcm, Video};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Semaphore};
 use webrtc::api::interceptor_registry::{configure_nack, configure_rtcp_reports};
-use webrtc::api::media_engine::{MediaEngine, MIME_TYPE_H264, MIME_TYPE_OPUS};
+use webrtc::api::media_engine::{MIME_TYPE_H264, MIME_TYPE_OPUS, MediaEngine};
 use webrtc::api::setting_engine::SettingEngine;
-use webrtc::api::{APIBuilder, API};
+use webrtc::api::{API, APIBuilder};
 use webrtc::ice::network_type::NetworkType;
 use webrtc::ice::udp_mux::{UDPMux, UDPMuxDefault, UDPMuxParams};
 use webrtc::ice::udp_network::UDPNetwork;
 use webrtc::ice_transport::ice_candidate_type::RTCIceCandidateType;
+use webrtc::peer_connection::RTCPeerConnection;
 use webrtc::peer_connection::configuration::RTCConfiguration;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
-use webrtc::peer_connection::RTCPeerConnection;
-use webrtc::rtp::extension::playout_delay_extension::PlayoutDelayExtension;
+use webrtc::rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication;
 use webrtc::rtp::extension::HeaderExtension;
+use webrtc::rtp::extension::playout_delay_extension::PlayoutDelayExtension;
+use webrtc::rtp_transceiver::RTCPFeedback;
 use webrtc::rtp_transceiver::rtp_codec::{
     RTCRtpCodecCapability, RTCRtpCodecParameters, RTCRtpHeaderExtensionCapability, RTPCodecType,
 };
-use webrtc::rtp_transceiver::RTCPFeedback;
 use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
 
 /// Shared local signaling endpoint and media tracks, limited to `MAX_VIEWERS` peers.
@@ -157,24 +158,41 @@ impl Rtc {
         );
         let result = tokio::time::timeout(Duration::from_secs(8), async {
             for track in [self.video.clone(), self.audio.clone()] {
-                let sender = peer.add_track(track).await.map_err(|error| error.to_string())?;
+                let sender = peer
+                    .add_track(track)
+                    .await
+                    .map_err(|error| error.to_string())?;
                 let owner = Arc::downgrade(self);
                 tokio::spawn(async move {
                     let mut buffer = [0u8; 1500];
                     while let Ok((packets, _)) = sender.read(&mut buffer).await {
-                        if packets.iter().any(|packet| packet.as_any().is::<webrtc::rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication>()) {
-                            if let Some(owner) = owner.upgrade() { owner.keyframe.store(true, Ordering::Release); }
+                        if packets
+                            .iter()
+                            .any(|packet| packet.as_any().is::<PictureLossIndication>())
+                            && let Some(owner) = owner.upgrade()
+                        {
+                            owner.keyframe.store(true, Ordering::Release);
                         }
                     }
                 });
             }
-            peer.set_remote_description(offer).await.map_err(|error| error.to_string())?;
-            let answer = peer.create_answer(None).await.map_err(|error| error.to_string())?;
+            peer.set_remote_description(offer)
+                .await
+                .map_err(|error| error.to_string())?;
+            let answer = peer
+                .create_answer(None)
+                .await
+                .map_err(|error| error.to_string())?;
             let mut gathering = peer.gathering_complete_promise().await;
-            peer.set_local_description(answer).await.map_err(|error| error.to_string())?;
+            peer.set_local_description(answer)
+                .await
+                .map_err(|error| error.to_string())?;
             gathering.recv().await;
-            peer.local_description().await.ok_or_else(|| "Missing WebRTC answer".to_string())
-        }).await;
+            peer.local_description()
+                .await
+                .ok_or_else(|| "Missing WebRTC answer".to_string())
+        })
+        .await;
         let answer = match result {
             Ok(Ok(answer)) => answer,
             error => {

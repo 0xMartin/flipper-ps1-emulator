@@ -250,20 +250,24 @@ mod tests {
 
     #[test]
     fn rejects_profile_paths_that_could_escape_the_profile_directory() {
-        assert!(profile_path(
-            Path::new("roms/../outside.cue"),
-            Path::new("roms"),
-            Path::new("saves")
-        )
-        .is_err());
+        assert!(
+            profile_path(
+                Path::new("roms/../outside.cue"),
+                Path::new("roms"),
+                Path::new("saves")
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn saves_and_loads_a_game_profile() {
         let root = TestDirectory::new();
         let path = root.0.join("game.profile");
-        let mut expected = GameProfile::default();
-        expected.last_played = Some(1_234_567);
+        let mut expected = GameProfile {
+            last_played: Some(1_234_567),
+            ..Default::default()
+        };
         expected.display.gamma = 1.2;
         expected
             .input

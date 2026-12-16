@@ -1,12 +1,12 @@
 # Build and preview configuration
 
 The project-specific configuration lives in the repository-root
-[`flipper.toml`](../flipper.toml). It configures the Flipper environment
+[`Flipper.toml`](../Flipper.toml). It configures the Flipper environment
 around the app (OS image, Docker build, packaging, preview); the app itself is
 configured by `Cargo.toml` and `.cargo/config.toml` (see
 [Building](BUILDING.md#where-the-configuration-lives)). The shared workflow is
 implemented in [`scripts/workflow.py`](../scripts/workflow.py); the managed
-interactive launcher is [`scripts/build.sh`](../scripts/build.sh).
+interactive launcher is [`scripts/flipper`](../scripts/flipper).
 
 ## Flipper OS release
 
@@ -24,7 +24,7 @@ To check for the latest regular official build for the configured image
 variant and update the configuration interactively, run:
 
 ```sh
-./scripts/update-os.py
+./scripts/update-os
 ```
 
 The script displays the current and latest build numbers and asks before

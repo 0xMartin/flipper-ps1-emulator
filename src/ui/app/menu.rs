@@ -7,8 +7,8 @@ use super::settings::{
     save_profile,
 };
 use super::{GameWindow, Page, State};
-use crate::emulation::input::BUTTON_LABELS;
 use crate::ListItem;
+use crate::emulation::input::BUTTON_LABELS;
 use flipctl_app::Key;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -361,14 +361,14 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
         }
         Page::ConfirmDelete => vec![row("Delete SRAM + save state", ""), row("Cancel", "")],
     };
-    if let Some(target) = state.capture_target {
-        if let Some(row) = rows.get_mut(target) {
-            row.status = if state.capture_ptt {
-                "PTT held".into()
-            } else {
-                "Press key".into()
-            };
-        }
+    if let Some(target) = state.capture_target
+        && let Some(row) = rows.get_mut(target)
+    {
+        row.status = if state.capture_ptt {
+            "PTT held".into()
+        } else {
+            "Press key".into()
+        };
     }
     Ok(rows)
 }

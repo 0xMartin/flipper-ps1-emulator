@@ -10,7 +10,7 @@ subvolume = "@Basic"
 name = "flipper-ps1"
 
 [build]
-dockerfile = "scripts/Dockerfile"
+dockerfile = "scripts/docker/Dockerfile"
 image = "flipper-ps1-rust-build:local"
 tools_dir = "build/flipctl-tools"
 cargo_home = "build/rust-cargo"

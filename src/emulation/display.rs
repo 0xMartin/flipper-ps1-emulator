@@ -185,16 +185,20 @@ mod tests {
         })
         .unwrap();
         for (format, white) in [(0, 0x7fff), (1, 0xffffff), (2, 0xffff)] {
-            assert!(pipeline
-                .process(&frame(0, format))
-                .unwrap()
-                .iter()
-                .all(|&p| p == 0));
-            assert!(pipeline
-                .process(&frame(white, format))
-                .unwrap()
-                .iter()
-                .all(|&p| p == 63));
+            assert!(
+                pipeline
+                    .process(&frame(0, format))
+                    .unwrap()
+                    .iter()
+                    .all(|&p| p == 0)
+            );
+            assert!(
+                pipeline
+                    .process(&frame(white, format))
+                    .unwrap()
+                    .iter()
+                    .all(|&p| p == 63)
+            );
         }
         assert_eq!(
             pipeline.process(&frame(0x03e0, 0)).unwrap(),
@@ -237,16 +241,20 @@ mod tests {
 
     #[test]
     fn rejects_invalid_settings_and_frames() {
-        assert!(Pipeline::new(Settings {
-            gamma: 0.0,
-            ..Settings::default()
-        })
-        .is_err());
-        assert!(Pipeline::new(Settings {
-            brightness: f32::NAN,
-            ..Settings::default()
-        })
-        .is_err());
+        assert!(
+            Pipeline::new(Settings {
+                gamma: 0.0,
+                ..Settings::default()
+            })
+            .is_err()
+        );
+        assert!(
+            Pipeline::new(Settings {
+                brightness: f32::NAN,
+                ..Settings::default()
+            })
+            .is_err()
+        );
         let pipeline = Pipeline::new(Settings::default()).unwrap();
         let mut invalid = frame(0, 1);
         invalid.pitch = 3;
