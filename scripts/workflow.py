@@ -68,7 +68,6 @@ def load_config(path=CONFIG_PATH):
     if type(emulator["port"]) is not int or not 1 <= emulator["port"] <= 65535:
         raise ValueError("emulator.port must be between 1 and 65535")
     cargo_features(config)
-    cargo_env_args(config)
     cast_args(config, {})
     for key in ("runtime_dockerfile", "vulkan_icd"):
         if key in emulator and (not isinstance(emulator[key], str) or not emulator[key]):
@@ -110,25 +109,6 @@ def cargo_features(config, environment=None):
     if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", feature) for feature in features):
         raise ValueError("Invalid Cargo feature name")
     return ",".join(features)
-
-
-RESERVED_BUILD_ENV = {"APP_NAME", "APPIMAGE_TOOL", "APPIMAGE_RUNTIME"}
-
-
-def cargo_env_args(config):
-    """Return `-e NAME=value` arguments for compile-time variables in `build.cargo_env`."""
-    variables = config["build"].get("cargo_env", {})
-    if not isinstance(variables, dict):
-        raise ValueError("build.cargo_env must be a table")
-    args = []
-    for name, value in variables.items():
-        if (not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or name.startswith("CARGO")
-                or name in RESERVED_BUILD_ENV):
-            raise ValueError(f"build.cargo_env name {name!r} is invalid or reserved")
-        if type(value) is bool or not isinstance(value, (str, int)) or "\n" in str(value):
-            raise ValueError(f"build.cargo_env.{name} must be a string or integer")
-        args += ["-e", f"{name}={value}"]
-    return args
 
 
 def cast_args(config, environment=None):
@@ -421,7 +401,6 @@ cp /tmp/output.AppImage "/src/build/$APP_NAME-aarch64.fap.AppImage"
          "-e", f"CARGO_TARGET_DIR=/src/{build['target_dir']}",
          "-e", f"APP_NAME={app}",
          "-e", f"CARGO_FEATURES={cargo_features(config)}",
-         *cargo_env_args(config),
          "-e", f"APPIMAGE_TOOL=/src/{tool.relative_to(ROOT)}",
          "-e", f"APPIMAGE_RUNTIME=/src/{runtime.relative_to(ROOT)}",
          "-w", "/src", build["image"], "sh", "-ec", build_script, "sh",

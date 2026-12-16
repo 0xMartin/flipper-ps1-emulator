@@ -117,7 +117,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "cast-webrtc"}), "cast-webrtc")
         generic = copy.deepcopy(config)
         generic.pop("cast")
-        generic["build"].pop("cargo_features")
+        generic["build"].pop("cargo_features", None)
         self.assertEqual(workflow.workflow.cast_args(generic, {}), [])
         self.assertEqual(workflow.workflow.cargo_features(generic, {}), "")
         generic["cast"] = {"enabled": True, "bind": "127.0.0.1", "http_port": 19002}
@@ -142,18 +142,6 @@ class ConfigurationTests(unittest.TestCase):
                 workflow.workflow.cast_args(config, {name: value})
         with self.assertRaises(ValueError):
             workflow.workflow.cargo_features(config, {"FLIPPER_CARGO_FEATURES": "$(bad)"})
-
-    def test_cargo_env_passes_build_time_variables(self):
-        config = workflow.workflow.load_config()
-        self.assertEqual(workflow.workflow.cargo_env_args(config), ["-e", "PS1_CAST_MAX_VIEWERS=2"])
-        generic = copy.deepcopy(config)
-        generic["build"].pop("cargo_env")
-        self.assertEqual(workflow.workflow.cargo_env_args(generic), [])
-        for name, value in [("CARGO_HOME", "/x"), ("APP_NAME", "x"), ("bad-name", "1"),
-                            ("PS1_CAST_MAX_VIEWERS", True), ("PS1_CAST_MAX_VIEWERS", "1\n2")]:
-            generic["build"]["cargo_env"] = {name: value}
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                workflow.workflow.cargo_env_args(generic)
 
     def test_cast_run_preserves_local_preview_and_security_flags(self):
         config = workflow.workflow.load_config()

@@ -16,12 +16,7 @@ tools_dir = "build/flipctl-tools"
 cargo_home = "build/rust-cargo"
 target_dir = "build/rust-ui"
 packaging_files = ["packaging/flipctl/AppRun", "packaging/flipctl/app.toml", "packaging/flipctl/ps1.desktop", "packaging/flipctl/ps1.svg", "packaging/flipctl/ps1.png"]
-# Standard builds include both WebSocket and H.264/Opus WebRTC. "cast-webrtc" is optional.
-cargo_features = ["cast-webrtc"]
-
-[build.cargo_env]
-# Compile-time limit of simultaneous remote viewers (WebSocket or WebRTC), 1-8.
-PS1_CAST_MAX_VIEWERS = 2
+# Cargo features come from Cargo.toml defaults (WebSocket + H.264/Opus WebRTC).
 
 [emulator]
 port = 18899
