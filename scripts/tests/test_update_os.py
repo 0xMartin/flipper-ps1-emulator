@@ -32,11 +32,11 @@ partition_offset = 67108864
 subvolume = "@Minimal"
 
 [app]
-name = "flipper-ps1"
+name = "flipstation1"
 
 [build]
 dockerfile = "scripts/docker/Dockerfile"
-image = "flipper-ps1-rust-build:local"
+image = "flipstation1-rust-build:local"
 tools_dir = "build/flipctl-tools"
 cargo_home = "build/rust-cargo"
 target_dir = "build/rust-ui"

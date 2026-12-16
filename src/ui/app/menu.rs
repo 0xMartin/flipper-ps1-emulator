@@ -413,7 +413,7 @@ fn breadcrumb(state: &State) -> String {
         .get(state.selected)
         .map_or("Game", |game| game.title.as_str());
     match state.page {
-        Page::Library => concat!("Flipper PS1 - v", env!("CARGO_PKG_VERSION")).into(),
+        Page::Library => concat!("FlipStation 1 - v", env!("CARGO_PKG_VERSION")).into(),
         Page::Detail => format!("> {title}"),
         Page::RemoteScreen => "> Remote Screen".into(),
         Page::Input => match state.capture_target {

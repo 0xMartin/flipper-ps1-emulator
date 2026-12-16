@@ -176,7 +176,7 @@ Current PS1 mappings:
 | `build/cores/pcsx_rearmed_libretro.so` | `/inputs/core.so` | Read-only |
 | `roms/` | `/inputs/roms` | Read-only |
 | `system/` | `/inputs/system` | Read-only |
-| `saves/flipper-ps1/` | `/saves` | Writable |
+| `saves/flipstation1/` | `/saves` | Writable |
 
 Use `PS1_CORE`, `PS1_ROMS_DIR`, `PS1_SYSTEM_DIR`, and `PS1_SAVE_DIR` to
 override the corresponding host paths. These are bind mounts, not copies;

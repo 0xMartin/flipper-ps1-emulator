@@ -28,7 +28,7 @@ release. Do not manually label an unrelated OS image as verified.
 
 The launcher validates configured mount sources before starting the
 container. Check the PS1 core, ROM, BIOS, and save paths listed in
-[Installing and using Flipper PS1](USAGE.md), or inspect
+[Installing and using FlipStation 1](USAGE.md), or inspect
 [`Flipper.toml`](../Flipper.toml) and the `PS1_*` environment
 overrides.
 

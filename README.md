@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="doc/img/title.png" alt="Flipper PS1" width="100%">
+  <img src="doc/img/title.png" alt="FlipStation 1" width="100%">
 </p>
 
 <p align="center">Unofficial PlayStation 1 emulator frontend for Flipper One</p>
@@ -13,14 +13,14 @@
 
 <p align="center"><sub>Uses the libretro interface also used by RetroArch, with an external PCSX-ReARMed core.</sub></p>
 
-Flipper PS1 is an unofficial, community-made app that brings a
+FlipStation 1 is an unofficial, community-made app that brings a
 controller-friendly PS1 game library and emulator frontend to Flipper One.
 Browse games, configure controls and display options, and manage per-game
 saves from the device's compact interface. The emulator core, BIOS files, and
 games are supplied separately and are not included.
 
 <p align="center">
-  <img src="doc/img/menu_and_game.png" alt="Flipper PS1 game library and in-game display" width="100%">
+  <img src="doc/img/menu_and_game.png" alt="FlipStation 1 game library and in-game display" width="100%">
 </p>
 
 
@@ -29,7 +29,7 @@ games are supplied separately and are not included.
 > The application has only been tested in the Docker-based preview so far.
 > It has not yet been tested on a physical Flipper One device.
 
-See the [Flipper PS1 video test](https://youtu.be/vWg6OyE4HEo) for a short
+See the [FlipStation 1 video test](https://youtu.be/vWg6OyE4HEo) for a short
 demonstration.
 
 ## Play on Remote Screen
@@ -84,7 +84,7 @@ before submitting changes.
 ## License
 
 > [!NOTE]
-> This repository contains only the Flipper PS1 application and its frontend
+> This repository contains only the FlipStation 1 application and its frontend
 > for the PCSX-ReARMed core. The core itself, PlayStation BIOS files, and
 > games are not included. Obtain them separately and ensure you have the
 > necessary rights to use them.

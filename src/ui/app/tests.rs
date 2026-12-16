@@ -98,7 +98,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     refresh_menu(&window, &mut state);
     assert_eq!(
         window.get_breadcrumb().as_str(),
-        format!("Flipper PS1 - v{}", env!("CARGO_PKG_VERSION"))
+        format!("FlipStation 1 - v{}", env!("CARGO_PKG_VERSION"))
     );
     state.notice = Some("Test notice".into());
     refresh_menu(&window, &mut state);
