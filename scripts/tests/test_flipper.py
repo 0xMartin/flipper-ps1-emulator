@@ -47,6 +47,44 @@ class WorkflowTests(unittest.TestCase):
             preview.start_audio()
             popen.assert_not_called()
 
+    def test_audio_relay_drops_audio_only_while_the_player_is_behind(self):
+        backlog = [0]
+
+        class Source:
+            chunks = [b"\x01" * 4096, b"\x02" * 4096, b"\x03" * 4096, b""]
+
+            def read1(self, _size):
+                chunk = self.chunks.pop(0)
+                backlog[0] = workflow.AUDIO_PIPE_LIMIT + 1 if chunk[:1] == b"\x02" else 0
+                return chunk
+
+        class Sink:
+            def __init__(self):
+                self.data, self.closed = b"", False
+
+            def write(self, data):
+                self.data += data
+
+            def flush(self):
+                pass
+
+            def close(self):
+                self.closed = True
+
+        sink = Sink()
+        workflow.relay_audio(Source(), sink, lambda: backlog[0])
+        self.assertEqual(sink.data, b"\x01" * 4096 + b"\x03" * 4096)
+        self.assertTrue(sink.closed)
+
+    def test_pipe_backlog_counts_unread_bytes(self):
+        read_end, write_end = os.pipe()
+        try:
+            os.write(write_end, bytes(5000))
+            self.assertEqual(workflow.pipe_backlog(read_end), 5000)
+        finally:
+            os.close(read_end)
+            os.close(write_end)
+
     def test_import_requires_confirmation(self):
         with patch.object(workflow.workflow, "image_ready", return_value=False), \
              patch.object(workflow.workflow, "legacy_image", return_value=None), \
