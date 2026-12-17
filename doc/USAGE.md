@@ -71,7 +71,7 @@ The soft buttons under the screen follow the Flipper conventions on every page:
 | Page | View | Edit | Run |
 | --- | --- | --- | --- |
 | Library | All / Favorites / Recent | Pin or unpin favorite | Play (Continue) |
-| Game page | Help | Jump between play and settings rows | Play (Continue) |
+| Game page | Help | Options: input layout or display settings | Play (Continue) |
 | Remote Screen | Help | Reset remote options | Play remotely (Continue) |
 | Input editor | Help | Clear binding | Capture key |
 | Display settings | Help | Reset | Play (Continue) |
@@ -100,7 +100,9 @@ from:
 **Left**/**Right** or **OK** also changes the selected value. **About** in the
 main menu shows the app name, version, author, and repository link.
 
-The game page provides per-game input, display, and save settings. Select a
+The game page lists Continue, Start New Session, Play on Remote Screen, Test
+layout, and Manage saves. Its **Options** soft button (**Edit**) opens the
+per-game **Edit input layout** and **Display settings** pages. Select a
 control in the input editor, press **OK** or **Run**, then press the physical
 key to bind. Hold **PTT** while pressing a key to bind the modifier layer.
 **Restore default layout** at the bottom of the list resets every binding after

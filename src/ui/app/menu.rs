@@ -41,7 +41,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             }
         }
         Page::Detail => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, 7),
+            Key::Up | Key::Down => move_selection(window, state, key, 5),
             Key::Escape => open_main_menu(window, state),
             Key::Back => {
                 state.page = Page::Library;
@@ -49,19 +49,14 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 refresh_menu(window, state);
             }
             Key::View => show_help(window, state),
-            Key::Edit => {
-                state.menu_selected = if state.menu_selected < 3 { 3 } else { 0 };
-                refresh_menu(window, state);
-            }
+            Key::Edit => open_dialog(window, state, Dialog::GameOptions { selected: 0 }),
             Key::Run => play(window, state, false),
             Key::Ok => match state.menu_selected {
                 0 => play(window, state, false),
                 1 => open_dialog(window, state, Dialog::NewSession { remote: false }),
                 2 => enter_page(window, state, Page::RemoteScreen),
-                3 => enter_page(window, state, Page::Input),
-                4 => start_layout_test(window, state),
-                5 => enter_page(window, state, Page::Saves),
-                6 => enter_page(window, state, Page::Display),
+                3 => start_layout_test(window, state),
+                4 => enter_page(window, state, Page::Saves),
                 _ => {}
             },
             _ => {}
@@ -120,7 +115,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Input => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 17),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 3),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 0),
             Key::Ok | Key::Run if state.menu_selected < 16 => {
                 state.capture_target = Some(state.menu_selected);
                 state.capture_ptt = false;
@@ -186,7 +181,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Display => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 6),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 0),
             Key::View => show_help(window, state),
             Key::Edit => reset_display(window, state),
             Key::Run => play(window, state, false),
@@ -197,7 +192,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::Saves => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
-            Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
+            Key::Back | Key::Escape => return_to_detail_page(window, state, 4),
             Key::View => show_help(window, state),
             Key::Edit => {
                 state.page = Page::ConfirmDelete;
@@ -372,7 +367,7 @@ fn return_from_launch_check(window: &GameWindow, state: &mut State) {
 ///
 /// `window` receives the new page, `state` stores navigation state, and `page`
 /// selects which menu to show.
-fn enter_page(window: &GameWindow, state: &mut State, page: Page) {
+pub(super) fn enter_page(window: &GameWindow, state: &mut State, page: Page) {
     state.page = page;
     state.menu_selected = 0;
     state.notice = None;
@@ -496,10 +491,8 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 row("Continue", &profile.last_played_label()),
                 row("Start New Session", "SRAM only"),
                 row("Play on Remote Screen", ""),
-                row("Edit input layout", ""),
                 row("Test layout", ""),
                 row("Manage saves", ""),
-                row("Display settings", ""),
             ]
         }
         Page::RemoteScreen => vec![

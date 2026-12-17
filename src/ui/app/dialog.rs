@@ -1,6 +1,6 @@
 //! Modal dialogs, per-row help, and the FlipStation main menu popup.
 
-use super::menu::{hide, open_settings, refresh_menu};
+use super::menu::{enter_page, hide, open_settings, refresh_menu};
 use super::session::{launch_selected, wrap_text};
 use super::{GameWindow, Page, State};
 use crate::games::core_settings::SETTINGS;
@@ -22,10 +22,15 @@ pub(super) enum Dialog {
     NewSession { remote: bool },
     /// Main menu popup with the highlighted entry.
     MainMenu { selected: usize },
+    /// Game page Options popup with the highlighted entry.
+    GameOptions { selected: usize },
 }
 
 /// Main menu entries, in popup order.
 const MAIN_MENU: [&str; 3] = ["Settings", "About", "Quit"];
+
+/// Game page Options entries, in popup order.
+const GAME_OPTIONS: [&str; 2] = ["Edit input layout", "Display settings"];
 
 /// Handles a key press while `state.dialog` is open.
 ///
@@ -76,6 +81,28 @@ pub(super) fn handle_dialog_key(window: &GameWindow, state: &mut State, key: Key
             }
             _ => {}
         },
+        Dialog::GameOptions { selected } => match key {
+            Key::Up | Key::Down => {
+                let selected = if key == Key::Up {
+                    selected.saturating_sub(1)
+                } else {
+                    (selected + 1).min(GAME_OPTIONS.len() - 1)
+                };
+                state.dialog = Some(Dialog::GameOptions { selected });
+                refresh_menu(window, state);
+            }
+            Key::Back | Key::Escape | Key::Edit => close(window, state),
+            Key::Ok | Key::Run => {
+                state.dialog = None;
+                let page = if selected == 0 {
+                    Page::Input
+                } else {
+                    Page::Display
+                };
+                enter_page(window, state, page);
+            }
+            _ => {}
+        },
     }
 }
 
@@ -123,15 +150,25 @@ pub(super) fn render(window: &GameWindow, state: &State) {
         window.set_dialog_right(right.into());
     }
 
-    let menu = match state.dialog {
-        Some(Dialog::MainMenu { selected }) => Some(selected),
+    let popup = match state.dialog {
+        Some(Dialog::MainMenu { selected }) => Some(("FlipStation 1", &MAIN_MENU[..], selected)),
+        Some(Dialog::GameOptions { selected }) => Some((
+            state
+                .games
+                .get(state.selected)
+                .map_or("Options", |game| game.title.as_str()),
+            &GAME_OPTIONS[..],
+            selected,
+        )),
         _ => None,
     };
-    window.set_showing_options(menu.is_some());
-    if let Some(selected) = menu {
-        window.set_options_items(strings(MAIN_MENU.map(str::to_owned).to_vec()));
+    window.set_showing_options(popup.is_some());
+    if let Some((title, items, selected)) = popup {
+        window.set_options_items(strings(
+            items.iter().map(|item| (*item).to_owned()).collect(),
+        ));
         window.set_options_selected(selected as i32);
-        window.set_options_title("FlipStation 1".into());
+        window.set_options_title(title.into());
     }
 }
 
@@ -158,10 +195,8 @@ pub(super) fn help_text(state: &State) -> Option<&'static str> {
         (Page::Detail, 2) => {
             "Streams the game to a web browser on another device. Pick the connection first."
         }
-        (Page::Detail, 3) => "Maps each PS1 button to a Flipper key, separately for this game.",
-        (Page::Detail, 4) => "Shows the controller and lights up each button you press.",
-        (Page::Detail, 5) => "Shows or deletes this game's memory card and save state.",
-        (Page::Detail, 6) => "Tunes the grayscale picture of this game on the Flipper screen.",
+        (Page::Detail, 3) => "Shows the controller and lights up each button you press.",
+        (Page::Detail, 4) => "Shows or deletes this game's memory card and save state.",
         (Page::RemoteScreen, 0) => "Resumes on the remote screen from the last save state.",
         (Page::RemoteScreen, 2) => {
             "WebRTC streams low-latency H.264 video. WebSocket sends JPEG frames and works in more browsers."

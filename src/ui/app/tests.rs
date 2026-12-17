@@ -164,11 +164,11 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.games[0].path = state.paths.roms.join("game.cue");
     for key in [Key::Back, Key::Escape] {
         for (page, count, return_selection) in [
-            (Page::Detail, 7, None),
+            (Page::Detail, 5, None),
             (Page::RemoteScreen, 5, Some(2)),
-            (Page::Input, 17, Some(3)),
-            (Page::Saves, 4, Some(5)),
-            (Page::Display, 4, Some(6)),
+            (Page::Input, 17, Some(0)),
+            (Page::Saves, 4, Some(4)),
+            (Page::Display, 4, Some(0)),
         ] {
             state.page = page;
             state.menu_selected = count - 1;
@@ -240,11 +240,10 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     state.page = Page::Detail;
     let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows.len(), 5);
     assert_eq!(rows[2].label.as_str(), "Play on Remote Screen");
-    assert_eq!(rows[3].label.as_str(), "Edit input layout");
-    assert_eq!(rows[4].label.as_str(), "Test layout");
-    assert_eq!(rows[5].label.as_str(), "Manage saves");
-    assert_eq!(rows[6].label.as_str(), "Display settings");
+    assert_eq!(rows[3].label.as_str(), "Test layout");
+    assert_eq!(rows[4].label.as_str(), "Manage saves");
     state.menu_selected = 2;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::RemoteScreen);
@@ -341,16 +340,33 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     let game_path = state.games[0].path.clone();
     state.games[0].path = state.paths.roms.join("game.cue");
-    for (selection, page) in [(3, Page::Input), (5, Page::Saves), (6, Page::Display)] {
-        state.menu_selected = selection;
+    state.menu_selected = 4;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::Saves);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Detail);
+    assert_eq!(state.menu_selected, 4);
+    for (option, page) in [(0, Page::Input), (1, Page::Display)] {
+        handle_menu_key(&window, &mut state, Key::Edit);
+        assert_eq!(state.dialog, Some(Dialog::GameOptions { selected: 0 }));
+        assert_eq!(
+            window.get_options_items().row_data(option).unwrap(),
+            ["Edit input layout", "Display settings"][option]
+        );
+        if option == 1 {
+            handle_menu_key(&window, &mut state, Key::Down);
+        }
         handle_menu_key(&window, &mut state, Key::Ok);
-        assert!(state.page == page);
+        assert!(state.dialog.is_none() && state.page == page);
         handle_menu_key(&window, &mut state, Key::Back);
         assert!(state.page == Page::Detail);
-        assert_eq!(state.menu_selected, selection);
+        assert_eq!(state.menu_selected, 0);
     }
+    handle_menu_key(&window, &mut state, Key::Edit);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::Detail);
     state.games[0].path = game_path;
-    state.menu_selected = 4;
+    state.menu_selected = 3;
     let saved_profile = fs::read(&path).unwrap();
     state.profiles[0]
         .input
@@ -381,7 +397,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert!(!window.get_showing_layout_test());
     assert!(state.test_buttons.is_none());
     assert!(state.page == Page::Detail);
-    assert_eq!(state.menu_selected, 4);
+    assert_eq!(state.menu_selected, 3);
     assert_eq!(fs::read(&path).unwrap(), saved_profile);
 
     state.page = Page::Detail;
@@ -406,10 +422,6 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     handle_menu_key(&window, &mut state, Key::Run);
     assert!(state.page == Page::LaunchCheck && state.launch_resume);
     handle_menu_key(&window, &mut state, Key::Back);
-    assert_eq!(state.menu_selected, 0);
-    handle_menu_key(&window, &mut state, Key::Edit);
-    assert_eq!(state.menu_selected, 3);
-    handle_menu_key(&window, &mut state, Key::Edit);
     assert_eq!(state.menu_selected, 0);
 
     fs::write(&state.paths.core, []).unwrap();
