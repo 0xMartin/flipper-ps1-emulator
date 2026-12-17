@@ -17,8 +17,22 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 /// `window` receives the updated page, `state` owns menu and profile data, and
 /// `key` is the pressed FlipCTL key.
 pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
+    if state.about_open {
+        if matches!(
+            key,
+            Key::Back | Key::Escape | Key::Ok | Key::Run | Key::View
+        ) {
+            state.about_open = false;
+            refresh_menu(window, state);
+        }
+        return;
+    }
     match state.page {
         Page::Library => match key {
+            Key::View => {
+                state.about_open = true;
+                refresh_menu(window, state);
+            }
             Key::Up | Key::Down if !state.games.is_empty() => {
                 move_selection(window, state, key, state.games.len());
             }
@@ -275,6 +289,23 @@ pub(super) fn refresh_menu(window: &GameWindow, state: &mut State) {
     window.set_showing_layout_test(false);
     window.set_showing_remote_screen(false);
     window.set_message("".into());
+    window.set_showing_about(state.about_open);
+    window.set_about_lines(ModelRc::new(VecModel::from(
+        about_lines()
+            .into_iter()
+            .map(slint::SharedString::from)
+            .collect::<Vec<_>>(),
+    )));
+}
+
+/// Returns the text lines shown in the About dialog.
+pub(super) fn about_lines() -> Vec<String> {
+    vec![
+        "FlipStation 1".into(),
+        concat!("Version ", env!("CARGO_PKG_VERSION")).into(),
+        "Author: 0xM4R71N (0xMartin)".into(),
+        "github.com/0xMartin/flipstation-1".into(),
+    ]
 }
 
 /// Creates all visible rows for the current page.
@@ -439,7 +470,7 @@ fn breadcrumb(state: &State) -> String {
 /// `page` determines the labels shown beneath the corresponding physical keys.
 fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
     let labels: [&str; 5] = match page {
-        Page::Library => ["Quit", "", "", "", "Open"],
+        Page::Library => ["Quit", "About", "", "", "Open"],
         Page::Detail => ["Back", "", "", "", "Select"],
         Page::RemoteScreen => ["Back", "", "", "", "Select"],
         Page::Input => ["Back", "Reset", "", "Clear", "Capture"],

@@ -56,6 +56,10 @@ Use the small **Back/Esc** button at the bottom left to return from the game
 page to the library, or from input, save, and display settings to the game page.
 These menus do not include a separate Back row.
 
+In the library, the **View** soft button (≡) opens an About dialog with the
+app name, version, author, and repository link. **Back**, **Esc**, **OK**, or
+**Run** closes it.
+
 The game page provides per-game input, display, and save settings. Select a
 control in the input editor, press **OK** or **Run**, then press the physical
 key to bind. Hold **PTT** while pressing a key to bind the modifier layer.

@@ -78,6 +78,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         launch_can_continue: false,
         launch_warning: String::new(),
         page: Page::Input,
+        about_open: false,
         capture_target: None,
         capture_ptt: false,
         test_buttons: None,
@@ -100,6 +101,12 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         window.get_breadcrumb().as_str(),
         format!("FlipStation 1 - v{}", env!("CARGO_PKG_VERSION"))
     );
+    handle_menu_key(&window, &mut state, Key::View);
+    assert!(state.about_open && window.get_showing_about());
+    handle_menu_key(&window, &mut state, Key::Down);
+    assert!(state.about_open && state.page == Page::Library);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(!state.about_open && !window.get_showing_about());
     state.notice = Some("Test notice".into());
     refresh_menu(&window, &mut state);
     assert_eq!(window.get_breadcrumb().as_str(), "> Test notice");
