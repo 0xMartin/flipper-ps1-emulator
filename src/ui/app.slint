@@ -1,7 +1,8 @@
-import { Shell } from "@app/shell.slint";
+import { Shell, PanelStatus } from "@app/shell.slint";
 import { MenuBody, ListItem } from "@flipctl/list.slint";
+import { Modal } from "@flipctl/modal.slint";
 
-export { ListItem }
+export { ListItem, PanelStatus }
 
 export component GameWindow inherits Shell {
     in property <image> frame;
@@ -18,6 +19,8 @@ export component GameWindow inherits Shell {
     in property <string> cast-address;
     in property <string> cast-telemetry;
     in property <string> cast-error;
+    in property <bool> showing-about;
+    in property <[string]> about-lines;
     callback keyed(string, bool);
     callback input-focus-lost();
 
@@ -73,6 +76,17 @@ export component GameWindow inherits Shell {
         breadcrumb: root.breadcrumb;
         real_frame: true;
         buttons: root.button-labels;
+    }
+
+    if !root.showing-game && !root.showing-layout-test && root.showing-about: Modal {
+        lines: root.about-lines;
+        left_label: "Close";
+        right_label: "OK";
+        frame_x: 4px;
+        frame_y: 20px;
+        frame_w: 248px;
+        frame_h: 84px;
+        line_h: 16px;
     }
 
     if root.showing-layout-test: Rectangle {

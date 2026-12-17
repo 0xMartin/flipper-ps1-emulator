@@ -8,9 +8,10 @@ mod settings;
 mod tests;
 
 use self::input::{handle_capture_key, handle_layout_test_key, refresh_layout_test};
-use self::menu::{handle_menu_key, refresh_menu};
+use self::menu::{handle_menu_key, refresh_menu, sort_library};
 use self::session::{blank_frame, close_or_quit, poll_game, request_save, return_to_menu};
 use crate::GameWindow;
+use crate::PanelStatus;
 use crate::emulation::game::Game;
 use crate::emulation::input::Buttons;
 use crate::games::library::{GameEntry, scan_games};
@@ -19,7 +20,7 @@ use crate::web_cast::{
     Session,
     config::{NetworkMode, TransportMode},
 };
-use flipctl_app::Key;
+use flipctl_app::{Key, StatusSource};
 use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -74,6 +75,7 @@ struct State {
     launch_can_continue: bool,
     launch_warning: String,
     page: Page,
+    about_open: bool,
     capture_target: Option<usize>,
     capture_ptt: bool,
     test_buttons: Option<Buttons>,
@@ -134,6 +136,7 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         launch_can_continue: false,
         launch_warning: String::new(),
         page: Page::Library,
+        about_open: false,
         capture_target: None,
         capture_ptt: false,
         test_buttons: None,
@@ -149,6 +152,7 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         cast_cleanup: None,
         controller_buttons: None,
     }));
+    sort_library(&mut state.borrow_mut());
     refresh_menu(&window, &mut state.borrow_mut());
 
     let close_state = Rc::clone(&state);
@@ -198,6 +202,8 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    let status_timer = start_status_bar(&window);
+
     let timer = Timer::default();
     let weak = window.as_weak();
     let timer_state = Rc::clone(&state);
@@ -210,8 +216,26 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     let result = window.run();
     timer.stop();
     drop(timer);
+    drop(status_timer);
     drop(state);
     Ok(result?)
+}
+
+/// Fills the panel status bar (battery, Wi-Fi, Ethernet, modem) and refreshes it
+/// every second while the returned timer is kept alive.
+///
+/// `window` is the application window whose `PanelStatus` global is updated.
+fn start_status_bar(window: &GameWindow) -> Timer {
+    let mut source = StatusSource::new(Duration::from_secs(2));
+    flipctl_app::apply_status!(window, PanelStatus, source.current());
+    let weak = window.as_weak();
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
+        if let (Some(now), Some(window)) = (source.poll(), weak.upgrade()) {
+            flipctl_app::apply_status!(window, PanelStatus, now);
+        }
+    });
+    timer
 }
 
 /// Routes menu navigation or forwards key state to a running game.

@@ -19,6 +19,8 @@ pub struct GameProfile {
     pub input: InputLayout,
     /// Per-game image pipeline controls.
     pub display: Settings,
+    /// Whether the game is pinned to the top of the library.
+    pub favorite: bool,
 }
 
 impl Default for GameProfile {
@@ -28,6 +30,7 @@ impl Default for GameProfile {
             last_played: None,
             input: InputLayout::default(),
             display: Settings::default(),
+            favorite: false,
         }
     }
 }
@@ -76,6 +79,11 @@ impl GameProfile {
             .map_err(|error| format!("invalid display settings in {}: {error}", path.display()))?;
         let input = InputLayout::decode(required(&fields, "input", path)?)
             .map_err(|error| format!("invalid input layout in {}: {error}", path.display()))?;
+        let favorite = match fields.get("favorite").copied() {
+            None | Some("0") => false,
+            Some("1") => true,
+            Some(_) => return Err(format!("invalid favorite flag in {}", path.display())),
+        };
 
         for key in fields.keys() {
             if !matches!(
@@ -87,6 +95,7 @@ impl GameProfile {
                     | "brightness"
                     | "sharpen"
                     | "input"
+                    | "favorite"
             ) {
                 return Err(format!(
                     "unknown profile field '{key}' in {}",
@@ -99,6 +108,7 @@ impl GameProfile {
             last_played,
             input,
             display,
+            favorite,
         })
     }
 
@@ -110,12 +120,13 @@ impl GameProfile {
             .last_played
             .map_or_else(|| "none".into(), |timestamp| timestamp.to_string());
         let contents = format!(
-            "version=1\nlast_played={last_played}\ngamma={:.6}\ncontrast={:.6}\nbrightness={:.6}\nsharpen={:.6}\ninput={}\n",
+            "version=1\nlast_played={last_played}\ngamma={:.6}\ncontrast={:.6}\nbrightness={:.6}\nsharpen={:.6}\ninput={}\nfavorite={}\n",
             self.display.gamma,
             self.display.contrast,
             self.display.brightness,
             self.display.sharpen,
             self.input.encode(),
+            u8::from(self.favorite),
         );
         save::write_atomic(path, contents.as_bytes())
             .map_err(|error| format!("cannot write profile {}: {error}", path.display()))
@@ -266,6 +277,7 @@ mod tests {
         let path = root.0.join("game.profile");
         let mut expected = GameProfile {
             last_played: Some(1_234_567),
+            favorite: true,
             ..Default::default()
         };
         expected.display.gamma = 1.2;
@@ -283,6 +295,7 @@ mod tests {
         expected.save(&path).unwrap();
         let actual = GameProfile::load(&path).unwrap();
         assert_eq!(actual.last_played, expected.last_played);
+        assert!(actual.favorite);
         assert_eq!(actual.input, expected.input);
         assert_eq!(actual.input.binding(11), None);
         assert!((actual.display.gamma - expected.display.gamma).abs() < 0.00001);

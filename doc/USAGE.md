@@ -47,14 +47,22 @@ detection is approximate.
 
 If several games share a filename stem, their saves are separated by their
 relative ROM paths. Unique game filenames retain the existing root-level save
-names. Per-game settings and play history are stored under `.profiles/` in the
-save directory.
+names. Per-game settings, favorites, and play history are stored under
+`.profiles/` in the save directory.
 
 ## Controls and settings
 
 Use the small **Back/Esc** button at the bottom left to return from the game
 page to the library, or from input, save, and display settings to the game page.
 These menus do not include a separate Back row.
+
+In the library, the **View** soft button (≡) opens an About dialog with the
+app name, version, author, and repository link. **Back**, **Esc**, **OK**, or
+**Run** closes it.
+
+The **Edit** soft button (⛶) pins or unpins the selected game as a favorite.
+Favorites are marked **Fav** and listed at the top of the library; unpinning a
+game returns it to its normal position.
 
 The game page provides per-game input, display, and save settings. Select a
 control in the input editor, press **OK** or **Run**, then press the physical

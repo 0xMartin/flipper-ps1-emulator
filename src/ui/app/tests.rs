@@ -7,7 +7,7 @@ use crate::emulation::display::{HEIGHT, WIDTH};
 use crate::emulation::input::{Binding, InputLayout, PhysicalKey};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PlatformError, WindowAdapter};
-use slint::{Rgb8Pixel, SharedPixelBuffer};
+use slint::{Model, Rgb8Pixel, SharedPixelBuffer};
 use std::fs;
 
 /// Minimal window platform for exercising menu actions without a display.
@@ -78,6 +78,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         launch_can_continue: false,
         launch_warning: String::new(),
         page: Page::Input,
+        about_open: false,
         capture_target: None,
         capture_ptt: false,
         test_buttons: None,
@@ -100,6 +101,12 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         window.get_breadcrumb().as_str(),
         format!("FlipStation 1 - v{}", env!("CARGO_PKG_VERSION"))
     );
+    handle_menu_key(&window, &mut state, Key::View);
+    assert!(state.about_open && window.get_showing_about());
+    handle_menu_key(&window, &mut state, Key::Down);
+    assert!(state.about_open && state.page == Page::Library);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(!state.about_open && !window.get_showing_about());
     state.notice = Some("Test notice".into());
     refresh_menu(&window, &mut state);
     assert_eq!(window.get_breadcrumb().as_str(), "> Test notice");
@@ -348,8 +355,34 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert!(!state.launch_can_continue);
     assert_eq!(GameProfile::load(&path).unwrap().last_played, None);
 
+    let second_path = dir.join("second.profile");
+    state.games.insert(
+        0,
+        GameEntry {
+            path: dir.join("a-first.cue"),
+            title: "A First".into(),
+            save_name_is_unique: true,
+        },
+    );
+    state.profiles.insert(0, GameProfile::default());
+    state.profile_paths.insert(0, second_path.clone());
+    state.page = Page::Library;
+    state.selected = 1;
+    refresh_menu(&window, &mut state);
+    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Fav");
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.games[0].title, "Game");
+    assert_eq!(state.selected, 0);
+    assert!(GameProfile::load(&path).unwrap().favorite);
+    assert_eq!(menu_rows(&state).unwrap()[0].status.as_str(), "Fav");
+    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Unfav");
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.games[0].title, "A First");
+    assert_eq!(state.selected, 1);
+    assert!(!GameProfile::load(&path).unwrap().favorite);
+
     fs::remove_file(path).unwrap();
-    fs::remove_file(&state.games[0].path).unwrap();
+    fs::remove_file(&state.games[1].path).unwrap();
     fs::remove_file(dir.join("missing.bin")).unwrap();
     fs::remove_dir(&state.paths.system).unwrap();
     fs::remove_dir(dir).unwrap();
