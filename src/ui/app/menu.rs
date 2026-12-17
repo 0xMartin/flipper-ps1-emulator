@@ -11,6 +11,7 @@ use super::settings::{
 use super::{GameWindow, Page, State};
 use crate::ListItem;
 use crate::emulation::input::BUTTON_LABELS;
+use crate::games::core_settings::SETTINGS;
 use flipctl_app::Key;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -34,14 +35,15 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 Key::Up | Key::Down if has_games => move_selection(window, state, key, 0),
                 Key::Ok if has_games => enter_page(window, state, Page::Detail),
                 Key::Run if has_games => play(window, state, false),
-                Key::Edit => open_dialog(window, state, Dialog::Options { selected: 0 }),
-                Key::Back | Key::Escape => hide(window),
+                Key::Edit if has_games => toggle_favorite(window, state),
+                Key::Back | Key::Escape => open_main_menu(window, state),
                 _ => {}
             }
         }
         Page::Detail => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 7),
-            Key::Back | Key::Escape => {
+            Key::Escape => open_main_menu(window, state),
+            Key::Back => {
                 state.page = Page::Library;
                 state.menu_selected = state.selected;
                 refresh_menu(window, state);
@@ -66,7 +68,8 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         },
         Page::RemoteScreen => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 5),
-            Key::Back | Key::Escape => {
+            Key::Escape => open_main_menu(window, state),
+            Key::Back => {
                 state.launch_remote = false;
                 return_to_detail_page(window, state, 2);
             }
@@ -171,10 +174,11 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
             _ => {}
         },
         Page::CoreSettings => match key {
-            Key::Up | Key::Down => move_selection(window, state, key, core_settings::ABOUT_ROW + 1),
+            Key::Up | Key::Down => move_selection(window, state, key, SETTINGS.len()),
             Key::Back | Key::Escape => {
-                state.page = Page::Library;
-                state.menu_selected = state.selected;
+                let (page, selection) = state.settings_return;
+                state.page = page;
+                state.menu_selected = selection;
                 refresh_menu(window, state);
             }
             Key::View => show_help(window, state),
@@ -286,6 +290,24 @@ fn play(window: &GameWindow, state: &mut State, remote: bool) {
     launch_selected(window, state, true, false);
 }
 
+/// Opens the FlipStation main menu (Settings, About, Quit) over the page.
+fn open_main_menu(window: &GameWindow, state: &mut State) {
+    open_dialog(window, state, Dialog::MainMenu { selected: 0 });
+}
+
+/// Opens the global Settings page, remembering the page to return to.
+///
+/// `window` receives the page and `state` stores the return position.
+pub(super) fn open_settings(window: &GameWindow, state: &mut State) {
+    let selection = if state.page == Page::Library {
+        state.selected
+    } else {
+        state.menu_selected
+    };
+    state.settings_return = (state.page, selection);
+    enter_page(window, state, Page::CoreSettings);
+}
+
 /// Opens `dialog` over the current page.
 fn open_dialog(window: &GameWindow, state: &mut State, dialog: Dialog) {
     state.dialog = Some(dialog);
@@ -295,7 +317,7 @@ fn open_dialog(window: &GameWindow, state: &mut State, dialog: Dialog) {
 /// Pins or unpins the selected game, persists it, and keeps it selected.
 ///
 /// `window` receives the reordered library and `state` owns the game lists.
-pub(super) fn toggle_favorite(window: &GameWindow, state: &mut State) {
+fn toggle_favorite(window: &GameWindow, state: &mut State) {
     let index = state.selected;
     state.profiles[index].favorite = !state.profiles[index].favorite;
     if let Err(error) = save_profile(state, index) {
@@ -350,7 +372,7 @@ fn return_from_launch_check(window: &GameWindow, state: &mut State) {
 ///
 /// `window` receives the new page, `state` stores navigation state, and `page`
 /// selects which menu to show.
-pub(super) fn enter_page(window: &GameWindow, state: &mut State, page: Page) {
+fn enter_page(window: &GameWindow, state: &mut State, page: Page) {
     state.page = page;
     state.menu_selected = 0;
     state.notice = None;
@@ -632,15 +654,17 @@ fn breadcrumb(state: &State) -> String {
 fn button_labels(state: &State) -> ModelRc<slint::SharedString> {
     let labels: [&str; 5] = match state.page {
         Page::Library => {
-            let play = if library_order(state).is_empty() {
-                ""
-            } else {
-                "Play"
+            let visible = library_order(state).contains(&state.selected);
+            let favorite = match state.profiles.get(state.selected) {
+                Some(profile) if visible && profile.favorite => "Unfav",
+                Some(_) if visible => "Fav",
+                _ => "",
             };
-            ["Quit", state.library_view.label(), "", "Options", play]
+            let play = if visible { "Play" } else { "" };
+            ["Menu", state.library_view.label(), "", favorite, play]
         }
-        Page::Detail => ["Back", "Help", "", "Options", "Play"],
-        Page::RemoteScreen => ["Back", "Help", "", "Reset", "Play"],
+        Page::Detail => ["Menu", "Help", "", "Options", "Play"],
+        Page::RemoteScreen => ["Menu", "Help", "", "Reset", "Play"],
         Page::Input => ["Back", "Help", "", "Clear", "Capture"],
         Page::ConfirmInputReset => ["Cancel", "", "", "", "Select"],
         Page::LaunchCheck => ["Back", "", "", "", "Select"],

@@ -83,6 +83,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         page: Page::Input,
         dialog: None,
         library_view: Default::default(),
+        settings_return: (Page::Library, 0),
         capture_target: None,
         capture_ptt: false,
         test_buttons: None,
@@ -105,11 +106,10 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         window.get_breadcrumb().as_str(),
         format!("FlipStation 1 - v{}", env!("CARGO_PKG_VERSION"))
     );
-    handle_menu_key(&window, &mut state, Key::Edit);
-    assert_eq!(state.dialog, Some(Dialog::Options { selected: 0 }));
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert_eq!(state.dialog, Some(Dialog::MainMenu { selected: 0 }));
     assert!(window.get_showing_options());
-    handle_menu_key(&window, &mut state, Key::Down);
-    handle_menu_key(&window, &mut state, Key::Down);
+    assert_eq!(window.get_options_items().row_data(2).unwrap(), "Quit");
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.dialog.is_none() && !window.get_showing_options());
     assert!(state.page == Page::CoreSettings);
@@ -130,15 +130,28 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     );
     handle_menu_key(&window, &mut state, Key::View);
     assert!(state.dialog.is_none());
-    state.menu_selected = core_settings::ABOUT_ROW;
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Library);
+    handle_menu_key(&window, &mut state, Key::Back);
+    handle_menu_key(&window, &mut state, Key::Down);
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.dialog == Some(Dialog::About) && window.get_showing_dialog());
     handle_menu_key(&window, &mut state, Key::Down);
-    assert!(state.dialog.is_some() && state.page == Page::CoreSettings);
+    assert!(state.dialog.is_some() && state.page == Page::Library);
     handle_menu_key(&window, &mut state, Key::Back);
     assert!(state.dialog.is_none() && !window.get_showing_dialog());
-    handle_menu_key(&window, &mut state, Key::Back);
-    assert!(state.page == Page::Library);
+    state.page = Page::RemoteScreen;
+    state.menu_selected = 3;
+    handle_menu_key(&window, &mut state, Key::Escape);
+    handle_menu_key(&window, &mut state, Key::Run);
+    assert!(state.page == Page::CoreSettings);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.page == Page::RemoteScreen);
+    assert_eq!(state.menu_selected, 3);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::RemoteScreen);
+    state.page = Page::Library;
     fs::remove_file(&state.core_settings_path).unwrap();
     state.notice = Some("Test notice".into());
     refresh_menu(&window, &mut state);
@@ -165,6 +178,13 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
             assert!(rows.iter().all(|row| !row.label.starts_with("Back")));
             handle_menu_key(&window, &mut state, Key::Down);
             assert_eq!(state.menu_selected, count - 1);
+            if key == Key::Escape && matches!(page, Page::Detail | Page::RemoteScreen) {
+                handle_menu_key(&window, &mut state, key);
+                assert_eq!(state.dialog, Some(Dialog::MainMenu { selected: 0 }));
+                handle_menu_key(&window, &mut state, key);
+                assert!(state.dialog.is_none() && state.page == page);
+                continue;
+            }
             handle_menu_key(&window, &mut state, key);
             if let Some(selection) = return_selection {
                 assert!(state.page == Page::Detail);
@@ -431,13 +451,8 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.page = Page::Library;
     state.selected = 1;
     refresh_menu(&window, &mut state);
-    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Options");
+    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Fav");
     handle_menu_key(&window, &mut state, Key::Edit);
-    assert_eq!(
-        window.get_options_items().row_data(0).unwrap(),
-        "Add to favorites"
-    );
-    handle_menu_key(&window, &mut state, Key::Ok);
     assert_eq!(state.games[0].title, "Game");
     assert_eq!(state.selected, 0);
     assert!(GameProfile::load(&path).unwrap().favorite);
@@ -453,10 +468,10 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         "No recently played games"
     );
     assert_eq!(window.get_selected(), -1);
+    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "");
     assert_eq!(window.get_button_labels().row_data(4).unwrap(), "");
     handle_menu_key(&window, &mut state, Key::Edit);
-    assert_eq!(window.get_options_items().row_count(), 2);
-    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(GameProfile::load(&path).unwrap().favorite);
     state.profiles[1].last_played = Some(5);
     state.profiles[0].last_played = Some(9);
     refresh_menu(&window, &mut state);
@@ -465,12 +480,8 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.profiles[0].last_played = None;
     state.profiles[1].last_played = None;
     handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Unfav");
     handle_menu_key(&window, &mut state, Key::Edit);
-    assert_eq!(
-        window.get_options_items().row_data(0).unwrap(),
-        "Remove from favorites"
-    );
-    handle_menu_key(&window, &mut state, Key::Ok);
     assert_eq!(state.games[0].title, "A First");
     assert_eq!(state.selected, 1);
     assert!(!GameProfile::load(&path).unwrap().favorite);

@@ -1,7 +1,6 @@
-//! Modal dialogs, per-row help, and the library Options popup.
+//! Modal dialogs, per-row help, and the FlipStation main menu popup.
 
-use super::core_settings::ABOUT_ROW;
-use super::menu::{enter_page, library_order, refresh_menu, toggle_favorite};
+use super::menu::{hide, open_settings, refresh_menu};
 use super::session::{launch_selected, wrap_text};
 use super::{GameWindow, Page, State};
 use crate::games::core_settings::SETTINGS;
@@ -21,18 +20,12 @@ pub(super) enum Dialog {
     /// Confirmation before starting from the beginning; `remote` selects the
     /// Remote Screen launch.
     NewSession { remote: bool },
-    /// Library Options popup with the highlighted entry.
-    Options { selected: usize },
+    /// Main menu popup with the highlighted entry.
+    MainMenu { selected: usize },
 }
 
-/// One entry of the library Options popup.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum OptionItem {
-    Favorite,
-    GameMenu,
-    Settings,
-    About,
-}
+/// Main menu entries, in popup order.
+const MAIN_MENU: [&str; 3] = ["Settings", "About", "Quit"];
 
 /// Handles a key press while `state.dialog` is open.
 ///
@@ -59,37 +52,30 @@ pub(super) fn handle_dialog_key(window: &GameWindow, state: &mut State, key: Key
             }
             _ => {}
         },
-        Dialog::Options { selected } => {
-            let items = option_items(state);
-            match key {
-                Key::Up => {
-                    state.dialog = Some(Dialog::Options {
-                        selected: selected.saturating_sub(1),
-                    });
-                    refresh_menu(window, state);
-                }
-                Key::Down => {
-                    state.dialog = Some(Dialog::Options {
-                        selected: (selected + 1).min(items.len() - 1),
-                    });
-                    refresh_menu(window, state);
-                }
-                Key::Back | Key::Escape | Key::Edit => close(window, state),
-                Key::Ok | Key::Run => {
-                    state.dialog = None;
-                    match items[selected.min(items.len() - 1)] {
-                        OptionItem::Favorite => toggle_favorite(window, state),
-                        OptionItem::GameMenu => enter_page(window, state, Page::Detail),
-                        OptionItem::Settings => enter_page(window, state, Page::CoreSettings),
-                        OptionItem::About => {
-                            state.dialog = Some(Dialog::About);
-                            refresh_menu(window, state);
-                        }
-                    }
-                }
-                _ => {}
+        Dialog::MainMenu { selected } => match key {
+            Key::Up | Key::Down => {
+                let selected = if key == Key::Up {
+                    selected.saturating_sub(1)
+                } else {
+                    (selected + 1).min(MAIN_MENU.len() - 1)
+                };
+                state.dialog = Some(Dialog::MainMenu { selected });
+                refresh_menu(window, state);
             }
-        }
+            Key::Back | Key::Escape => close(window, state),
+            Key::Ok | Key::Run => {
+                state.dialog = None;
+                match selected {
+                    0 => open_settings(window, state),
+                    1 => {
+                        state.dialog = Some(Dialog::About);
+                        refresh_menu(window, state);
+                    }
+                    _ => hide(window),
+                }
+            }
+            _ => {}
+        },
     }
 }
 
@@ -107,16 +93,6 @@ pub(super) fn show_help(window: &GameWindow, state: &mut State) {
 fn close(window: &GameWindow, state: &mut State) {
     state.dialog = None;
     refresh_menu(window, state);
-}
-
-/// Lists the library Options entries available for the current selection.
-fn option_items(state: &State) -> Vec<OptionItem> {
-    let mut items = Vec::new();
-    if library_order(state).contains(&state.selected) {
-        items.extend([OptionItem::Favorite, OptionItem::GameMenu]);
-    }
-    items.extend([OptionItem::Settings, OptionItem::About]);
-    items
 }
 
 /// Publishes the open dialog, or hides every overlay, on `window`.
@@ -147,36 +123,15 @@ pub(super) fn render(window: &GameWindow, state: &State) {
         window.set_dialog_right(right.into());
     }
 
-    let options = match state.dialog {
-        Some(Dialog::Options { selected }) => Some(selected),
+    let menu = match state.dialog {
+        Some(Dialog::MainMenu { selected }) => Some(selected),
         _ => None,
     };
-    window.set_showing_options(options.is_some());
-    if let Some(selected) = options {
-        let favorite = state
-            .profiles
-            .get(state.selected)
-            .is_some_and(|profile| profile.favorite);
-        let labels = option_items(state)
-            .into_iter()
-            .map(|item| match item {
-                OptionItem::Favorite if favorite => "Remove from favorites",
-                OptionItem::Favorite => "Add to favorites",
-                OptionItem::GameMenu => "Game menu",
-                OptionItem::Settings => "Emulator settings",
-                OptionItem::About => "About",
-            })
-            .map(str::to_owned)
-            .collect();
-        window.set_options_items(strings(labels));
+    window.set_showing_options(menu.is_some());
+    if let Some(selected) = menu {
+        window.set_options_items(strings(MAIN_MENU.map(str::to_owned).to_vec()));
         window.set_options_selected(selected as i32);
-        window.set_options_title(
-            state
-                .games
-                .get(state.selected)
-                .map_or("Options", |game| game.title.as_str())
-                .into(),
-        );
+        window.set_options_title("FlipStation 1".into());
     }
 }
 
@@ -229,7 +184,6 @@ pub(super) fn help_text(state: &State) -> Option<&'static str> {
         (Page::Saves, 1) => "The snapshot used by Continue, written when you leave the game.",
         (Page::Saves, 2) => "When this game was last started.",
         (Page::Saves, 3) => "Deletes both the memory card and the save state of this game.",
-        (Page::CoreSettings, ABOUT_ROW) => "App version, author, and source repository.",
         (Page::CoreSettings, row) if row < SETTINGS.len() => SETTINGS[row].help,
         _ => return None,
     })

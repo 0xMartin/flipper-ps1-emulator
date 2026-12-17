@@ -1,14 +1,10 @@
 //! Global emulator settings page reached from the game library.
 
-use super::dialog::Dialog;
 use super::menu::{refresh_menu, set_notice};
 use super::{GameWindow, State};
 use crate::ListItem;
 use crate::games::core_settings::{CoreSettings, SETTINGS};
 use flipctl_app::Key;
-
-/// Row index of the About entry below the settings.
-pub(super) const ABOUT_ROW: usize = SETTINGS.len();
 
 /// Handles navigation and changes on the settings page.
 ///
@@ -17,15 +13,11 @@ pub(super) const ABOUT_ROW: usize = SETTINGS.len();
 pub(super) fn handle_key(window: &GameWindow, state: &mut State, key: Key) {
     let row = state.menu_selected;
     match key {
-        Key::Ok | Key::Run if row == ABOUT_ROW => {
-            state.dialog = Some(Dialog::About);
-            refresh_menu(window, state);
-        }
-        Key::Ok | Key::Run if row < ABOUT_ROW => {
+        Key::Ok | Key::Run if row < SETTINGS.len() => {
             let next = (state.core_settings.value(row) + 1) % SETTINGS[row].choices.len();
             change(window, state, |settings| settings.set(row, next));
         }
-        Key::Left | Key::Right if row < ABOUT_ROW => {
+        Key::Left | Key::Right if row < SETTINGS.len() => {
             let value = state.core_settings.value(row);
             let value = if key == Key::Right {
                 value + 1
@@ -63,11 +55,11 @@ fn change(window: &GameWindow, state: &mut State, update: impl FnOnce(&mut CoreS
     }
 }
 
-/// Builds one adjustable row per setting followed by the About entry.
+/// Builds one adjustable row per setting.
 ///
 /// `settings` supplies the selected choice of each row.
 pub(super) fn rows(settings: &CoreSettings) -> Vec<ListItem> {
-    let mut rows = SETTINGS
+    SETTINGS
         .iter()
         .enumerate()
         .map(|(index, setting)| {
@@ -82,11 +74,5 @@ pub(super) fn rows(settings: &CoreSettings) -> Vec<ListItem> {
                 ..Default::default()
             }
         })
-        .collect::<Vec<_>>();
-    rows.push(ListItem {
-        label: "About".into(),
-        frames: 1,
-        ..Default::default()
-    });
-    rows
+        .collect()
 }

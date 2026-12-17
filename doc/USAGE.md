@@ -57,8 +57,11 @@ names. Per-game settings, favorites, and play history are stored under
 
 The soft buttons under the screen follow the Flipper conventions on every page:
 
-- **Esc** (✕) goes back, cancels, or quits from the library. The round
-  **Back** button does the same.
+- **Esc** (✕) opens the **main menu** (Settings, About, Quit) in the library,
+  on the game page, and on the Remote Screen page. On other pages and in
+  dialogs it goes back or cancels.
+- The round **Back** button goes back one page (in the library it also opens
+  the main menu).
 - **View** (≡) shows help for the highlighted row. In the library it switches
   the view instead.
 - **Edit** (⛶) opens options or resets the current page.
@@ -67,7 +70,7 @@ The soft buttons under the screen follow the Flipper conventions on every page:
 
 | Page | View | Edit | Run |
 | --- | --- | --- | --- |
-| Library | All / Favorites / Recent | Options popup | Play (Continue) |
+| Library | All / Favorites / Recent | Pin or unpin favorite | Play (Continue) |
 | Game page | Help | Jump between play and settings rows | Play (Continue) |
 | Remote Screen | Help | Reset remote options | Play remotely (Continue) |
 | Input editor | Help | Clear binding | Capture key |
@@ -76,12 +79,12 @@ The soft buttons under the screen follow the Flipper conventions on every page:
 | Settings | Help | Reset to defaults | Change value |
 
 The library's **Favorites** view lists only pinned games and **Recent** lists
-played games, most recent first. The **Options** popup pins or unpins the
-selected game, opens its game page, the emulator **Settings**, or **About**.
-Favorites are marked with a star before the title and listed at the top of the
+played games, most recent first. Favorites are marked with a star before the title and listed at the top of the
 library; unpinning a game returns it to its normal position.
 
-The global **Settings** page applies to every game from its next launch:
+The **Settings** page, opened from the main menu, is shared by all games and
+applies from their next launch. **Back** returns to the page it was opened
+from:
 
 | Setting | Choices | Notes |
 | --- | --- | --- |
@@ -94,8 +97,8 @@ The global **Settings** page applies to every game from its next launch:
 | Audio reverb | On (default) / Off | Off saves CPU time. |
 | Show FPS | Off / On | Shows the rendered frame rate in the top-right corner. |
 
-**Left**/**Right** or **OK** also changes the selected value. The **About**
-row opens a dialog with the app name, version, author, and repository link.
+**Left**/**Right** or **OK** also changes the selected value. **About** in the
+main menu shows the app name, version, author, and repository link.
 
 The game page provides per-game input, display, and save settings. Select a
 control in the input editor, press **OK** or **Run**, then press the physical
