@@ -7,4 +7,4 @@ roms=${PS1_ROMS_DIR:-"$base/roms"}
 system=${PS1_SYSTEM_DIR:-"$base/system"}
 saves=${PS1_SAVE_DIR:-"$base/saves"}
 mkdir -p "$saves"
-exec "$appdir/flipstation1" --games "$core" "$roms" "$system" "$saves"
+exec "$appdir/flipstation1" "$core" "$roms" "$system" "$saves"

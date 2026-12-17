@@ -9,22 +9,20 @@ slint::include_modules!();
 
 /// Parses the command line and starts the application.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if args.len() != 5 {
+    let Ok([core, roms, system, saves]) =
+        <[_; 4]>::try_from(std::env::args_os().skip(1).collect::<Vec<_>>())
+    else {
         return Err(usage().into());
-    }
-    match args[0].to_str() {
-        Some("--games") => ui::run(ui::Paths {
-            core: args[1].clone().into(),
-            roms: args[2].clone().into(),
-            system: args[3].clone().into(),
-            saves: args[4].clone().into(),
-        }),
-        _ => Err(usage().into()),
-    }
+    };
+    ui::run(ui::Paths {
+        core: core.into(),
+        roms: roms.into(),
+        system: system.into(),
+        saves: saves.into(),
+    })
 }
 
-/// Returns the supported command-line forms.
+/// Returns the supported command-line form.
 fn usage() -> &'static str {
-    "usage:\n  flipstation1 --games CORE ROMS_DIR SYSTEM_DIR SAVE_DIR"
+    "usage:\n  flipstation1 CORE ROMS_DIR SYSTEM_DIR SAVE_DIR"
 }
