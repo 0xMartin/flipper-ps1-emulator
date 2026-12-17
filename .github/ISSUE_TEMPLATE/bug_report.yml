@@ -51,7 +51,7 @@ body:
     id: version
     attributes:
       label: App version or commit
-      placeholder: v0.2.1 or commit SHA
+      placeholder: v0.2.2 or commit SHA
     validations:
       required: true
   - type: input
