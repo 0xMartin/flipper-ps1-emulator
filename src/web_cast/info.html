@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlipStation 1 — Remote Screen diagnostics</title>
+<style>
+body{margin:0;padding:1em;background:#080808;color:#ddd;font:18px sans-serif}
+h1,h2{font-size:1.2em;margin:.8em 0 .4em}
+table{border-collapse:collapse;width:100%}
+td{border-bottom:1px solid #333;padding:.3em .5em;vertical-align:top;word-break:break-all}
+td:first-child{width:14em;color:#999;word-break:normal}
+.yes{color:#7d7}.no{color:#f77}
+a{color:#9cf}
+</style>
+<h1>FlipStation 1 — Remote Screen diagnostics</h1>
+<p><a href="/">Back to the viewer</a></p>
+<h2>Server</h2>
+<table>{{SERVER_ROWS}}</table>
+<h2>This browser</h2>
+<table id="browser">{{BROWSER_ROWS}}</table>
+<script>
+// Deliberately written in ES3 so it runs in old TV browsers that cannot run the viewer.
+(function(){
+  var table=document.getElementById('browser');
+  function row(name,ok,detail){
+    var tr=table.insertRow(-1),label=tr.insertCell(0),value=tr.insertCell(1);
+    label.appendChild(document.createTextNode(name));
+    value.className=ok?'yes':'no';
+    value.appendChild(document.createTextNode((ok?'yes':'no')+(detail?' — '+detail:'')));
+    return value;
+  }
+  function syntax(code){try{new Function(code);return true}catch(e){return false}}
+  row('JavaScript',true);
+  row('Screen size',true,screen.width+' × '+screen.height+' (window '+window.innerWidth+' × '+window.innerHeight+')');
+  row('Arrow functions, template literals',syntax('var f=function(a){return `${a}`};var g=()=>1;'));
+  row('async / await',syntax('async function f(){await 1}'));
+  row('Object spread',syntax('var a={},b={...a};'));
+  row('fetch',typeof window.fetch==='function');
+  row('Promise',typeof window.Promise==='function');
+  row('WebSocket',typeof window.WebSocket==='function'||typeof window.WebSocket==='object');
+  row('DataView / ArrayBuffer',typeof window.DataView==='function');
+  row('Blob',typeof window.Blob==='function'||typeof window.Blob==='object');
+  row('createImageBitmap',typeof window.createImageBitmap==='function');
+  row('Canvas 2D',!!(document.createElement('canvas').getContext&&document.createElement('canvas').getContext('2d')));
+  row('Web Audio',!!(window.AudioContext||window.webkitAudioContext));
+  row('WebRTC',!!window.RTCPeerConnection);
+  row('Fullscreen',!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen));
+  var test=row('WebSocket connection',false,'testing…');
+  if(!window.WebSocket){test.firstChild.nodeValue='no — WebSocket missing';return}
+  if('{{MODE}}'!=='WebSocket'){test.firstChild.nodeValue='no — the server is in {{MODE}} mode';return}
+  try{
+    var done=false,socket=new WebSocket('ws://'+location.host+'/ws');
+    var finish=function(ok,text){
+      if(done)return;done=true;test.className=ok?'yes':'no';test.firstChild.nodeValue=(ok?'yes':'no')+' — '+text;
+      try{socket.close()}catch(e){}
+    };
+    socket.onopen=function(){finish(true,'connected')};
+    socket.onerror=function(){finish(false,'rejected or unreachable (see server log)')};
+    setTimeout(function(){finish(false,'timed out')},5000);
+  }catch(e){test.firstChild.nodeValue='no — '+e.message}
+})();
+</script>
+</html>

@@ -1,6 +1,7 @@
 import { Shell, PanelStatus } from "@app/shell.slint";
 import { MenuBody, ListItem } from "@flipctl/list.slint";
 import { Modal } from "@flipctl/modal.slint";
+import { OptionsPopup } from "options.slint";
 
 export { ListItem, PanelStatus }
 
@@ -19,8 +20,14 @@ export component GameWindow inherits Shell {
     in property <string> cast-address;
     in property <string> cast-telemetry;
     in property <string> cast-error;
-    in property <bool> showing-about;
-    in property <[string]> about-lines;
+    in property <bool> showing-dialog;
+    in property <[string]> dialog-lines;
+    in property <string> dialog-left;
+    in property <string> dialog-right;
+    in property <bool> showing-options;
+    in property <string> options-title;
+    in property <[string]> options-items;
+    in property <int> options-selected;
     in property <string> fps-text;
     callback keyed(string, bool);
     callback input-focus-lost();
@@ -79,15 +86,21 @@ export component GameWindow inherits Shell {
         buttons: root.button-labels;
     }
 
-    if !root.showing-game && !root.showing-layout-test && root.showing-about: Modal {
-        lines: root.about-lines;
-        left_label: "Close";
-        right_label: "OK";
+    if !root.showing-game && !root.showing-layout-test && root.showing-dialog: Modal {
+        lines: root.dialog-lines;
+        left_label: root.dialog-left;
+        right_label: root.dialog-right;
         frame_x: 4px;
-        frame_y: 20px;
+        frame_y: max(14px, (128px - self.frame_h) / 2);
         frame_w: 248px;
-        frame_h: 84px;
+        frame_h: root.dialog-lines.length * 16px + 20px;
         line_h: 16px;
+    }
+
+    if !root.showing-game && !root.showing-layout-test && root.showing-options: OptionsPopup {
+        title: root.options-title;
+        items: root.options-items;
+        selected: root.options-selected;
     }
 
     if root.showing-layout-test: Rectangle {

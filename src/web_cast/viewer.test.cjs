@@ -32,6 +32,7 @@ function viewer() {
     setInterval() {},
     console: { error: error => state.errors.push(error), warn: error => state.warnings.push(error) },
     WebSocket: { OPEN: 1 },
+    btoa: text => Buffer.from(text, 'binary').toString('base64'),
     audio, connection: { readyState: 1, send: type => state.acks.push(type) },
   });
   vm.runInContext(script, scope);
@@ -52,6 +53,10 @@ function viewer() {
   state.rtc = stats => {
     scope.stats = stats;
     return vm.runInContext('rtcSummary(stats)', scope);
+  };
+  state.base64 = bytes => {
+    scope.bytes = bytes;
+    return vm.runInContext('toBase64(bytes)', scope);
   };
   state.receiverDelay = receiver => {
     scope.receiver = receiver;
@@ -136,4 +141,10 @@ test('unsupported receiver hints are explicit and a failed setter does not suppr
   assert.equal(player.receiverDelay(receiver), true);
   assert.equal(receiver.playoutDelayHint, 0);
   assert.equal(player.warnings.length, 1);
+});
+
+test('JPEG fallback encodes large frames as base64 data in chunks', () => {
+  const player = viewer();
+  const bytes = Uint8Array.from({ length: 70000 }, (_, index) => (index * 31) & 255);
+  assert.equal(player.base64(bytes.buffer), Buffer.from(bytes).toString('base64'));
 });

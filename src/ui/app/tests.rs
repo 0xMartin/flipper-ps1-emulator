@@ -1,5 +1,6 @@
 //! Headless tests for menu actions and game launch checks.
 
+use super::dialog::Dialog;
 use super::menu::menu_rows;
 use super::session::wrap_launch_message;
 use super::*;
@@ -80,7 +81,9 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         launch_can_continue: false,
         launch_warning: String::new(),
         page: Page::Input,
-        about_open: false,
+        dialog: None,
+        library_view: Default::default(),
+        settings_return: (Page::Library, 0),
         capture_target: None,
         capture_ptt: false,
         test_buttons: None,
@@ -103,7 +106,12 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         window.get_breadcrumb().as_str(),
         format!("FlipStation 1 - v{}", env!("CARGO_PKG_VERSION"))
     );
-    handle_menu_key(&window, &mut state, Key::View);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert_eq!(state.dialog, Some(Dialog::MainMenu { selected: 0 }));
+    assert!(window.get_showing_options());
+    assert_eq!(window.get_options_items().row_data(2).unwrap(), "Quit");
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.dialog.is_none() && !window.get_showing_options());
     assert!(state.page == Page::CoreSettings);
     assert_eq!(window.get_breadcrumb().as_str(), "> Settings");
     handle_menu_key(&window, &mut state, Key::Right);
@@ -114,15 +122,36 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     );
     handle_menu_key(&window, &mut state, Key::Edit);
     assert_eq!(state.core_settings, Default::default());
-    state.menu_selected = core_settings::ABOUT_ROW;
-    handle_menu_key(&window, &mut state, Key::Ok);
-    assert!(state.about_open && window.get_showing_about());
-    handle_menu_key(&window, &mut state, Key::Down);
-    assert!(state.about_open && state.page == Page::CoreSettings);
-    handle_menu_key(&window, &mut state, Key::Back);
-    assert!(!state.about_open && !window.get_showing_about());
+    handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(state.dialog, Some(Dialog::Help));
+    assert_eq!(
+        window.get_dialog_lines().row_data(0).unwrap(),
+        "Plays the PS1 boot animation"
+    );
+    handle_menu_key(&window, &mut state, Key::View);
+    assert!(state.dialog.is_none());
     handle_menu_key(&window, &mut state, Key::Back);
     assert!(state.page == Page::Library);
+    handle_menu_key(&window, &mut state, Key::Back);
+    handle_menu_key(&window, &mut state, Key::Down);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.dialog == Some(Dialog::About) && window.get_showing_dialog());
+    handle_menu_key(&window, &mut state, Key::Down);
+    assert!(state.dialog.is_some() && state.page == Page::Library);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.dialog.is_none() && !window.get_showing_dialog());
+    state.page = Page::RemoteScreen;
+    state.menu_selected = 3;
+    handle_menu_key(&window, &mut state, Key::Escape);
+    handle_menu_key(&window, &mut state, Key::Run);
+    assert!(state.page == Page::CoreSettings);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.page == Page::RemoteScreen);
+    assert_eq!(state.menu_selected, 3);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::RemoteScreen);
+    state.page = Page::Library;
     fs::remove_file(&state.core_settings_path).unwrap();
     state.notice = Some("Test notice".into());
     refresh_menu(&window, &mut state);
@@ -135,11 +164,11 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.games[0].path = state.paths.roms.join("game.cue");
     for key in [Key::Back, Key::Escape] {
         for (page, count, return_selection) in [
-            (Page::Detail, 7, None),
+            (Page::Detail, 5, None),
             (Page::RemoteScreen, 5, Some(2)),
-            (Page::Input, 17, Some(3)),
-            (Page::Saves, 4, Some(5)),
-            (Page::Display, 4, Some(6)),
+            (Page::Input, 17, Some(0)),
+            (Page::Saves, 4, Some(4)),
+            (Page::Display, 4, Some(0)),
         ] {
             state.page = page;
             state.menu_selected = count - 1;
@@ -149,6 +178,13 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
             assert!(rows.iter().all(|row| !row.label.starts_with("Back")));
             handle_menu_key(&window, &mut state, Key::Down);
             assert_eq!(state.menu_selected, count - 1);
+            if key == Key::Escape && matches!(page, Page::Detail | Page::RemoteScreen) {
+                handle_menu_key(&window, &mut state, key);
+                assert_eq!(state.dialog, Some(Dialog::MainMenu { selected: 0 }));
+                handle_menu_key(&window, &mut state, key);
+                assert!(state.dialog.is_none() && state.page == page);
+                continue;
+            }
             handle_menu_key(&window, &mut state, key);
             if let Some(selection) = return_selection {
                 assert!(state.page == Page::Detail);
@@ -164,10 +200,15 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.menu_selected = 3;
 
     handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(state.dialog, Some(Dialog::Help));
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::Input);
+    state.menu_selected = 16;
+    handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::ConfirmInputReset);
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::Input);
-    assert_eq!(state.menu_selected, 3);
+    assert_eq!(state.menu_selected, 16);
     assert_eq!(GameProfile::load(&path).unwrap().input, profile.input);
 
     state.menu_selected = 16;
@@ -189,7 +230,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     state.profiles[0] = profile;
     state.profile_paths[0] = dir.clone();
-    handle_menu_key(&window, &mut state, Key::View);
+    handle_menu_key(&window, &mut state, Key::Ok);
     handle_menu_key(&window, &mut state, Key::Down);
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::Input);
@@ -199,11 +240,10 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     state.page = Page::Detail;
     let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows.len(), 5);
     assert_eq!(rows[2].label.as_str(), "Play on Remote Screen");
-    assert_eq!(rows[3].label.as_str(), "Edit input layout");
-    assert_eq!(rows[4].label.as_str(), "Test layout");
-    assert_eq!(rows[5].label.as_str(), "Manage saves");
-    assert_eq!(rows[6].label.as_str(), "Display settings");
+    assert_eq!(rows[3].label.as_str(), "Test layout");
+    assert_eq!(rows[4].label.as_str(), "Manage saves");
     state.menu_selected = 2;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::RemoteScreen);
@@ -234,6 +274,11 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.menu_selected = 3;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert_eq!(state.network_mode, NetworkMode::HostAp);
+    let (cast_mode, network_mode) = (state.cast_mode, state.network_mode);
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.network_mode, NetworkMode::Lan);
+    assert_eq!(state.cast_mode, TransportMode::default());
+    (state.cast_mode, state.network_mode) = (cast_mode, network_mode);
     state.menu_selected = 0;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::LaunchCheck);
@@ -295,16 +340,33 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     let game_path = state.games[0].path.clone();
     state.games[0].path = state.paths.roms.join("game.cue");
-    for (selection, page) in [(3, Page::Input), (5, Page::Saves), (6, Page::Display)] {
-        state.menu_selected = selection;
+    state.menu_selected = 4;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.page == Page::Saves);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Detail);
+    assert_eq!(state.menu_selected, 4);
+    for (option, page) in [(0, Page::Input), (1, Page::Display)] {
+        handle_menu_key(&window, &mut state, Key::Edit);
+        assert_eq!(state.dialog, Some(Dialog::GameOptions { selected: 0 }));
+        assert_eq!(
+            window.get_options_items().row_data(option).unwrap(),
+            ["Edit input layout", "Display settings"][option]
+        );
+        if option == 1 {
+            handle_menu_key(&window, &mut state, Key::Down);
+        }
         handle_menu_key(&window, &mut state, Key::Ok);
-        assert!(state.page == page);
+        assert!(state.dialog.is_none() && state.page == page);
         handle_menu_key(&window, &mut state, Key::Back);
         assert!(state.page == Page::Detail);
-        assert_eq!(state.menu_selected, selection);
+        assert_eq!(state.menu_selected, 0);
     }
+    handle_menu_key(&window, &mut state, Key::Edit);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::Detail);
     state.games[0].path = game_path;
-    state.menu_selected = 4;
+    state.menu_selected = 3;
     let saved_profile = fs::read(&path).unwrap();
     state.profiles[0]
         .input
@@ -316,7 +378,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
             }),
         )
         .unwrap();
-    handle_menu_key(&window, &mut state, Key::Run);
+    handle_menu_key(&window, &mut state, Key::Ok);
     assert!(window.get_showing_layout_test());
     let idle = render_window(&platform_window);
     handle_layout_test_key(&window, &mut state, Key::Escape, true);
@@ -335,7 +397,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert!(!window.get_showing_layout_test());
     assert!(state.test_buttons.is_none());
     assert!(state.page == Page::Detail);
-    assert_eq!(state.menu_selected, 4);
+    assert_eq!(state.menu_selected, 3);
     assert_eq!(fs::read(&path).unwrap(), saved_profile);
 
     state.page = Page::Detail;
@@ -346,6 +408,21 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert_eq!(GameProfile::load(&path).unwrap().last_played, None);
     handle_menu_key(&window, &mut state, Key::Back);
     assert!(state.page == Page::Detail);
+    state.menu_selected = 1;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert_eq!(state.dialog, Some(Dialog::NewSession { remote: false }));
+    assert_eq!(window.get_dialog_right(), "Start");
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::Detail);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    handle_menu_key(&window, &mut state, Key::Run);
+    assert!(state.page == Page::LaunchCheck && !state.launch_resume);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert_eq!(state.menu_selected, 1);
+    handle_menu_key(&window, &mut state, Key::Run);
+    assert!(state.page == Page::LaunchCheck && state.launch_resume);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert_eq!(state.menu_selected, 0);
 
     fs::write(&state.paths.core, []).unwrap();
     fs::write(&state.games[0].path, "FILE \"missing.bin\" BINARY\n").unwrap();
@@ -394,6 +471,27 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     let rows = menu_rows(&state).unwrap();
     assert_eq!(rows[0].picture.size().width, 14);
     assert_eq!(rows[1].picture.size().width, 0);
+    handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(window.get_button_labels().row_data(1).unwrap(), "Favs");
+    assert_eq!(menu_rows(&state).unwrap().len(), 1);
+    handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(
+        menu_rows(&state).unwrap()[0].label.as_str(),
+        "No recently played games"
+    );
+    assert_eq!(window.get_selected(), -1);
+    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "");
+    assert_eq!(window.get_button_labels().row_data(4).unwrap(), "");
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert!(GameProfile::load(&path).unwrap().favorite);
+    state.profiles[1].last_played = Some(5);
+    state.profiles[0].last_played = Some(9);
+    refresh_menu(&window, &mut state);
+    assert_eq!(menu_rows(&state).unwrap()[0].label.as_str(), "Game");
+    assert_eq!(state.selected, 0);
+    state.profiles[0].last_played = None;
+    state.profiles[1].last_played = None;
+    handle_menu_key(&window, &mut state, Key::View);
     assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Unfav");
     handle_menu_key(&window, &mut state, Key::Edit);
     assert_eq!(state.games[0].title, "A First");

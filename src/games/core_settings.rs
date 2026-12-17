@@ -16,6 +16,8 @@ pub struct Setting {
     pub choices: &'static [(&'static str, &'static str)],
     /// Index of the choice used when the setting has never been changed.
     pub default: usize,
+    /// One-sentence explanation shown by the Help soft key.
+    pub help: &'static str,
 }
 
 const OFF_ON: &[(&str, &str)] = &[("disabled", "Off"), ("enabled", "On")];
@@ -30,30 +32,35 @@ pub const SETTINGS: [Setting; 8] = [
         label: "BIOS boot logo",
         choices: OFF_ON,
         default: 0,
+        help: "Plays the PS1 boot animation when a new session starts. Needs a real BIOS file.",
     },
     Setting {
         id: "bios",
         label: "BIOS",
         choices: &[("auto", "Auto"), ("HLE", "HLE")],
         default: 0,
+        help: "Auto uses a BIOS from the system folder. HLE uses the core's built-in replacement.",
     },
     Setting {
         id: "region",
         label: "Region",
         choices: &[("auto", "Auto"), ("NTSC", "NTSC"), ("PAL", "PAL")],
         default: 0,
+        help: "Auto follows the game. NTSC runs at 60 Hz and PAL at 50 Hz.",
     },
     Setting {
         id: "turbo_cd",
         label: "Turbo CD loading",
         choices: OFF_ON,
         default: 0,
+        help: "Much shorter loading screens. Some games may crash with it on.",
     },
     Setting {
         id: "frameskip",
         label: "Frameskip",
         choices: &[("0", "Off"), ("1", "1"), ("2", "2"), ("3", "3")],
         default: 0,
+        help: "Skips up to this many frames when the emulation is too slow.",
     },
     Setting {
         id: "interpolation",
@@ -65,18 +72,21 @@ pub const SETTINGS: [Setting; 8] = [
             ("off", "Off"),
         ],
         default: 0,
+        help: "Sound resampling quality. Off is the fastest, Cubic the smoothest.",
     },
     Setting {
         id: "reverb",
         label: "Audio reverb",
         choices: OFF_ON,
         default: 1,
+        help: "The PS1 reverb effect. Turning it off saves CPU time.",
     },
     Setting {
         id: "show_fps",
         label: "Show FPS",
         choices: OFF_ON,
         default: 0,
+        help: "Shows the rendered frame rate in the top-right corner while playing.",
     },
 ];
 
