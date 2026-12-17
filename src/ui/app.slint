@@ -21,6 +21,7 @@ export component GameWindow inherits Shell {
     in property <string> cast-error;
     in property <bool> showing-about;
     in property <[string]> about-lines;
+    in property <string> fps-text;
     callback keyed(string, bool);
     callback input-focus-lost();
 
@@ -110,6 +111,20 @@ export component GameWindow inherits Shell {
             text: root.cast-error;
             color: white; font-size: 9px;
             wrap: word-wrap;
+        }
+    }
+
+    if root.showing-game && !root.showing-remote-screen && root.fps-text != "": Rectangle {
+        x: parent.width - self.width;
+        y: 0px;
+        width: fps-label.preferred-width + 4px;
+        height: 12px;
+        background: black;
+        fps-label := Text {
+            x: 2px;
+            text: root.fps-text;
+            color: white;
+            font-size: 9px;
         }
     }
 

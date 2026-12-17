@@ -48,7 +48,8 @@ detection is approximate.
 If several games share a filename stem, their saves are separated by their
 relative ROM paths. Unique game filenames retain the existing root-level save
 names. Per-game settings, favorites, and play history are stored under
-`.profiles/` in the save directory.
+`.profiles/` in the save directory. Global emulator settings are stored in
+`.core.settings` in the save directory.
 
 ## Controls and settings
 
@@ -56,13 +57,28 @@ Use the small **Back/Esc** button at the bottom left to return from the game
 page to the library, or from input, save, and display settings to the game page.
 These menus do not include a separate Back row.
 
-In the library, the **View** soft button (≡) opens an About dialog with the
-app name, version, author, and repository link. **Back**, **Esc**, **OK**, or
-**Run** closes it.
+In the library, the **View** soft button (≡) opens the global **Settings**
+page, which applies to every game from its next launch:
+
+| Setting | Choices | Notes |
+| --- | --- | --- |
+| BIOS boot logo | Off (default) / On | Plays the PS1 boot animation on a new session; needs a real BIOS. |
+| BIOS | Auto / HLE | HLE uses the core's built-in BIOS replacement. |
+| Region | Auto / NTSC / PAL | Forces the console region (60 or 50 Hz). |
+| Turbo CD loading | Off / On | Shorter loading; some games may crash. |
+| Frameskip | Off / 1 / 2 / 3 | Skips up to that many frames when emulation is too slow. |
+| Sound interpolation | Simple / Gaussian / Cubic / Off | |
+| Audio reverb | On (default) / Off | Off saves CPU time. |
+| Show FPS | Off / On | Shows the rendered frame rate in the top-right corner. |
+
+**Left**/**Right** or **OK**/**Run** changes the selected value, and **Edit**
+restores all defaults. The **About** row opens a dialog with the app name,
+version, author, and repository link; **Back**, **Esc**, **OK**, or **Run**
+closes it.
 
 The **Edit** soft button (⛶) pins or unpins the selected game as a favorite.
-Favorites are marked with a star before the title and listed at the top of the library; unpinning a
-game returns it to its normal position.
+Favorites are marked with a star before the title and listed at the top of the
+library; unpinning a game returns it to its normal position.
 
 The game page provides per-game input, display, and save settings. Select a
 control in the input editor, press **OK** or **Run**, then press the physical

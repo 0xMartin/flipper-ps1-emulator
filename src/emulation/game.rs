@@ -35,8 +35,12 @@ pub struct Paths {
     pub resume: bool,
     /// Optional raw media capture; inactive sessions do not clone or queue media.
     pub capture: Option<Arc<Capture>>,
-    /// Explicit core options applied before initialization; empty for local play.
+    /// Core options from the global settings, applied for the whole session.
     pub core_options: Vec<(String, String)>,
+    /// Remote-only core options, restored to defaults once casting stops.
+    pub remote_options: Vec<(String, String)>,
+    /// Whether the worker publishes its measured frame rate once per second.
+    pub show_fps: bool,
 }
 
 #[derive(Default)]
@@ -46,6 +50,8 @@ pub struct Update {
     pub frame: Option<Vec<u8>>,
     /// Most recently published lifecycle or save status.
     pub status: Option<Status>,
+    /// Frames rendered per second, measured when `Paths::show_fps` is set.
+    pub fps: Option<f32>,
 }
 
 /// Lifecycle and save status changes emitted by the emulation worker.
@@ -187,12 +193,13 @@ fn run(
     stop: &AtomicBool,
     commands: &Receiver<Command>,
 ) -> Result<(), String> {
+    let options = [paths.core_options.as_slice(), &paths.remote_options].concat();
     let mut core = Core::load(
         &paths.core,
         &paths.rom,
         &paths.system,
         &paths.saves,
-        &paths.core_options,
+        &options,
     )?;
     let saves = SavePaths::new(
         &paths.rom,
@@ -206,7 +213,9 @@ fn run(
     let mut frame_time = Duration::from_secs_f64(1.0 / core.fps);
     let mut next = Instant::now();
     let mut sample_index = 0_u64;
-    let mut restore_remote_options = paths.capture.is_some() && !paths.core_options.is_empty();
+    let mut restore_remote_options = paths.capture.is_some() && !paths.remote_options.is_empty();
+    let mut fps_frames = 0_u32;
+    let mut fps_since = Instant::now();
     while !stop.load(Ordering::Acquire) {
         if restore_remote_options
             && paths
@@ -214,7 +223,12 @@ fn run(
                 .as_ref()
                 .is_none_or(|capture| !capture.active.load(Ordering::Acquire))
         {
-            core.restore_options()?;
+            let keys = paths
+                .remote_options
+                .iter()
+                .map(|(key, _)| key.as_str())
+                .collect::<Vec<_>>();
+            core.restore_options(&keys)?;
             restore_remote_options = false;
         }
         let input = buttons
@@ -257,11 +271,18 @@ fn run(
             .checked_add((result.audio.len() / 2) as u64)
             .ok_or("Core audio clock overflow")?;
         if let Some(frame) = result.video {
+            fps_frames += 1;
             let pixels = pipeline.process(&frame)?;
             let mut update = updates
                 .lock()
                 .map_err(|_| "preview update state is poisoned")?;
             update.frame = Some(pixels);
+            let elapsed = fps_since.elapsed();
+            if paths.show_fps && elapsed >= Duration::from_secs(1) {
+                update.fps = Some(fps_frames as f32 / elapsed.as_secs_f32());
+                fps_frames = 0;
+                fps_since = Instant::now();
+            }
             drop(update);
             if casting && let Some(capture) = &paths.capture {
                 capture.video.push(Video {

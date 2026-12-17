@@ -579,7 +579,7 @@ impl Core {
             for key in state.overrides.keys() {
                 if !state.options.contains_key(key) {
                     return Err(format!(
-                        "Core does not support option {}; choose Native resolution",
+                        "Core does not support option {}",
                         String::from_utf8_lossy(key),
                     ));
                 }
@@ -602,22 +602,27 @@ impl Core {
         Ok(host)
     }
 
-    /// Restores requested core overrides to their registered defaults.
+    /// Restores the overrides named in `keys` to their registered defaults.
     ///
-    /// The core receives a variable-update notification on its next frame.
-    pub fn restore_options(&mut self) -> Result<(), String> {
+    /// Other overrides stay active. The core receives a variable-update
+    /// notification on its next frame.
+    pub fn restore_options(&mut self, keys: &[&str]) -> Result<(), String> {
         let mut guard = CALLBACKS
             .lock()
             .map_err(|_| "libretro callback state is poisoned")?;
         let state = guard.as_mut().ok_or("libretro callbacks unavailable")?;
-        for (key, value) in std::mem::take(&mut state.defaults) {
+        for key in keys {
+            let key = key.as_bytes();
+            state.overrides.remove(key);
+            let Some(value) = state.defaults.remove(key) else {
+                continue;
+            };
             let value = CString::new(value).map_err(|_| "Invalid core option default")?;
-            if state.options.get(&key) != Some(&value) {
-                state.options.insert(key, value);
+            if state.options.get(key) != Some(&value) {
+                state.options.insert(key.to_vec(), value);
                 state.variables_updated = true;
             }
         }
-        state.overrides.clear();
         Ok(())
     }
 
@@ -902,10 +907,10 @@ mod tests {
             let frame = host.run_frame(0).unwrap().video.unwrap();
             assert_eq!((frame.width, frame.height, frame.pitch), (2, 2, 8));
             assert_eq!(frame.pixels.len(), 16);
-            host.restore_options().unwrap();
+            host.restore_options(&[enhanced_option]).unwrap();
             let frame = host.run_frame(0).unwrap().video.unwrap();
             assert_eq!((frame.width, frame.height, frame.pitch), (1, 1, 4));
-            host.restore_options().unwrap();
+            host.restore_options(&[enhanced_option]).unwrap();
             let mut updated = true;
             assert!(unsafe { environment(17, (&mut updated as *mut bool).cast()) });
             assert!(!updated);
@@ -950,7 +955,9 @@ mod tests {
                 display: Default::default(),
                 resume: false,
                 capture: Some(capture.clone()),
-                core_options: vec![(enhanced_option.into(), "enabled".into())],
+                core_options: Vec::new(),
+                remote_options: vec![(enhanced_option.into(), "enabled".into())],
+                show_fps: false,
             })
             .unwrap();
             let deadline = Instant::now() + Duration::from_secs(3);

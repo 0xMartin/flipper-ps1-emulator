@@ -118,8 +118,8 @@ The enhanced preset requests `pcsx_rearmed_neon_enhancement_enable=enabled`
 before core initialization, only for remote launches. Unsupported core options
 fail visibly instead of silently presenting upscaled native rendering.
 If streaming stops while the game continues locally, the emulation worker
-restores registered core defaults through libretro variable updates before
-the next frame. Remote resolution choices are retained for future remote
+restores the core default of this remote-only option through libretro variable
+updates before the next frame; global Settings options stay applied. Remote resolution choices are retained for future remote
 launches, but are never applied to a new local launch.
 WebSocket JPEG quality is 90; WebRTC video targets 2 Mbit/s for width limits
 up to 640 and 8 Mbit/s for larger limits. Larger frames require more CPU and

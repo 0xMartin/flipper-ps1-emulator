@@ -70,6 +70,8 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         }],
         profiles: vec![profile],
         profile_paths: vec![path.clone()],
+        core_settings: Default::default(),
+        core_settings_path: dir.join(".core.settings"),
         selected: 0,
         menu_selected: 3,
         reset_return_selection: 0,
@@ -102,11 +104,26 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         format!("FlipStation 1 - v{}", env!("CARGO_PKG_VERSION"))
     );
     handle_menu_key(&window, &mut state, Key::View);
+    assert!(state.page == Page::CoreSettings);
+    assert_eq!(window.get_breadcrumb().as_str(), "> Settings");
+    handle_menu_key(&window, &mut state, Key::Right);
+    assert_eq!(state.core_settings.value(0), 1);
+    assert_eq!(
+        crate::games::core_settings::CoreSettings::load(&state.core_settings_path).unwrap(),
+        state.core_settings
+    );
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.core_settings, Default::default());
+    state.menu_selected = core_settings::ABOUT_ROW;
+    handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.about_open && window.get_showing_about());
     handle_menu_key(&window, &mut state, Key::Down);
-    assert!(state.about_open && state.page == Page::Library);
+    assert!(state.about_open && state.page == Page::CoreSettings);
     handle_menu_key(&window, &mut state, Key::Back);
     assert!(!state.about_open && !window.get_showing_about());
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert!(state.page == Page::Library);
+    fs::remove_file(&state.core_settings_path).unwrap();
     state.notice = Some("Test notice".into());
     refresh_menu(&window, &mut state);
     assert_eq!(window.get_breadcrumb().as_str(), "> Test notice");
