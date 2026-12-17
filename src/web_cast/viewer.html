@@ -4,20 +4,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlipStation 1 — Remote Screen</title>
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080808;color:#ddd;font:18px system-ui}
-main{height:100%;display:flex;flex-direction:column;align-items:center}
-#screen{flex:1;min-height:0;width:100%;position:relative}
-canvas,video{position:absolute;width:100%;height:100%;object-fit:contain}
-canvas{object-fit:contain}video{display:none}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080808;color:#ddd;font:18px sans-serif}
+#screen{position:absolute;left:0;top:0;right:0;bottom:0}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;display:none}
+#notice{position:absolute;left:0;right:0;top:45%;text-align:center;color:#999}
 #controls{position:fixed;left:0;right:0;bottom:0;height:32px;z-index:1}
-footer{position:absolute;left:0;right:0;bottom:0;display:flex;gap:1em;align-items:center;padding:.6em;flex-wrap:wrap;background:rgba(8,8,8,.9);transform:translateY(100%);opacity:0;pointer-events:none;transition:transform .18s,opacity .18s}
-#controls:hover footer,#controls:focus-within footer{transform:translateY(0);opacity:1;pointer-events:auto}
-button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em;flex:0 0 auto}
-#audio{width:9em;box-sizing:border-box;white-space:nowrap}
-#status{flex:1 1 100%;min-width:0;height:2.8em;white-space:normal;overflow:auto;line-height:1.4}
+footer{position:absolute;left:0;right:0;bottom:0;padding:.6em;background:#080808;background:rgba(8,8,8,.9);display:none}
+#controls:hover footer,footer.show{display:block}
+button{font:inherit;background:#222;color:#fff;border:1px solid #777;border-radius:.3em;padding:.4em;margin-right:.6em}
+#audio{width:9em;white-space:nowrap}
+#status{display:block;margin-top:.4em;height:2.8em;overflow:auto;line-height:1.4}
+#fatal{display:none;position:fixed;left:5%;right:5%;top:30%;z-index:2;padding:1em;background:#300;border:1px solid #f77;text-align:center}
+#fatal a,footer a{color:#9cf}
 </style>
-<main><div id="screen"><canvas id="canvas"></canvas><video id="video" autoplay playsinline muted></video></div>
-<div id="controls" tabindex="0" aria-label="Playback controls"><footer><button id="audio">Enable audio</button><button id="full">Full screen</button><span id="status" tabindex="0">Connecting…</span></footer></div></main>
+<div id="fatal"></div>
+<script id="fatal-handler">
+// ES3 on purpose: reports errors even where the viewer script cannot run.
+window.onerror=function(message){
+  var box=document.getElementById('fatal');
+  if(box){box.style.display='block';box.innerHTML='';
+    box.appendChild(document.createTextNode('The viewer cannot run in this browser: '+message+' '));
+    var link=document.createElement('a');link.href='/info';link.appendChild(document.createTextNode('Open diagnostics'));
+    box.appendChild(link);}
+  return false;
+};
+</script>
+<main><div id="screen"><canvas id="canvas"></canvas><video id="video" autoplay playsinline muted></video><div id="notice">Connecting…</div></div>
+<div id="controls" tabindex="0" aria-label="Playback controls"><footer><button id="audio">Enable audio</button><button id="full">Full screen</button><a href="/info">Diagnostics</a><span id="status" tabindex="0">Connecting…</span></footer></div></main>
 <script>
 'use strict';
 const statusEl=document.getElementById('status'),canvas=document.getElementById('canvas');

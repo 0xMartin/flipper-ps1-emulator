@@ -101,6 +101,7 @@ pub(super) fn run(
         let routes = Router::new()
             .route("/", get(|| async { Html(include_str!("viewer.html")) }))
             .route("/status", get(info))
+            .route("/info", get(info_page))
             .route("/ws", get(upgrade));
         #[cfg(feature = "cast-webrtc")]
         let routes = if config.transport == TransportMode::WebRtc {
@@ -264,18 +265,99 @@ fn encode_loop(
     Ok(())
 }
 
-async fn info(State(web): State<Web>) -> Result<Json<serde_json::Value>, StatusCode> {
-    let status = match web.status.lock() {
-        Ok(status) => status.clone(),
-        Err(_) => {
-            eprintln!("Cast status state is poisoned");
-            return Err(StatusCode::INTERNAL_SERVER_ERROR);
-        }
+/// Returns the stream state and the requesting browser's identification as JSON.
+///
+/// `web` supplies the shared cast state and `headers` the request's own headers,
+/// which are echoed back only to the browser that sent them.
+async fn info(
+    State(web): State<Web>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let status = cast_status(&web)?;
+    Ok(Json(serde_json::json!({
+        "mode": web.mode.label(),
+        "time": super::timestamp(),
+        "addresses": status.addresses,
+        "dropped_video": status.dropped_video,
+        "dropped_audio": status.dropped_audio,
+        "version": env!("CARGO_PKG_VERSION"),
+        "viewers": viewers(&web),
+        "max_viewers": super::config::MAX_VIEWERS,
+        "user_agent": header(&headers, "user-agent"),
+    })))
+}
+
+/// Serves a script-light diagnostics page for browsers that cannot run the viewer.
+///
+/// `web` supplies the cast state and `headers` the requesting browser's headers.
+async fn info_page(State(web): State<Web>, headers: HeaderMap) -> Result<Html<String>, StatusCode> {
+    let status = cast_status(&web)?;
+    let rows = |pairs: &[(&str, String)]| {
+        pairs
+            .iter()
+            .map(|(name, value)| format!("<tr><td>{name}</td><td>{}</td></tr>", escape_html(value)))
+            .collect::<String>()
     };
-    Ok(Json(
-        serde_json::json!({ "mode": web.mode.label(), "time": super::timestamp(), "addresses": status.addresses,
-            "dropped_video": status.dropped_video, "dropped_audio": status.dropped_audio }),
+    let server = rows(&[
+        ("App version", env!("CARGO_PKG_VERSION").into()),
+        ("Transport", web.mode.label().into()),
+        ("Stream address", status.addresses.join(", ")),
+        (
+            "Viewers",
+            format!("{} of {}", viewers(&web), super::config::MAX_VIEWERS),
+        ),
+        ("Dropped video frames", status.dropped_video.to_string()),
+        ("Dropped audio packets", status.dropped_audio.to_string()),
+    ]);
+    let browser = rows(&[
+        ("User agent", header(&headers, "user-agent")),
+        ("Languages", header(&headers, "accept-language")),
+        ("Requested host", header(&headers, "host")),
+    ]);
+    Ok(Html(
+        include_str!("info.html")
+            .replace("{{SERVER_ROWS}}", &server)
+            .replace("{{BROWSER_ROWS}}", &browser)
+            .replace("{{MODE}}", web.mode.label()),
     ))
+}
+
+/// Returns a snapshot of the shared cast status, or 500 if its lock is poisoned.
+fn cast_status(web: &Web) -> Result<Status, StatusCode> {
+    web.status.lock().map(|status| status.clone()).map_err(|_| {
+        eprintln!("Cast status state is poisoned");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })
+}
+
+/// Returns the number of WebSocket viewers currently holding a slot.
+fn viewers(web: &Web) -> usize {
+    super::config::MAX_VIEWERS - web.clients.available_permits()
+}
+
+/// Returns a request header as text, or `unknown` when missing or not UTF-8.
+fn header(headers: &HeaderMap, name: &str) -> String {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("unknown")
+        .chars()
+        .take(512)
+        .collect()
+}
+
+/// Escapes text for safe insertion into HTML element content.
+fn escape_html(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '&' => "&amp;".into(),
+            '<' => "&lt;".into(),
+            '>' => "&gt;".into(),
+            '"' => "&quot;".into(),
+            '\'' => "&#39;".into(),
+            c => c.to_string(),
+        })
+        .collect()
 }
 
 async fn upgrade(
@@ -289,11 +371,19 @@ async fn upgrade(
         .map(|host| format!("http://{host}"));
     let origin = headers.get("origin").and_then(|v| v.to_str().ok());
     if web.mode != TransportMode::WebSocket || origin != expected.as_deref() {
+        eprintln!(
+            "Cast viewer rejected: transport {}, origin {}, expected {}",
+            web.mode.label(),
+            origin.unwrap_or("missing"),
+            expected.as_deref().unwrap_or("missing"),
+        );
         return StatusCode::FORBIDDEN.into_response();
     }
     let Ok(permit) = web.clients.clone().try_acquire_owned() else {
+        eprintln!("Cast viewer rejected: all viewer slots are in use");
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
+    eprintln!("Cast viewer connected: {}", header(&headers, "user-agent"));
     upgrade
         .max_message_size(64)
         .max_frame_size(64)
@@ -503,6 +593,24 @@ mod tests {
         assert!(response.starts_with("HTTP/1.1 200"));
         assert!(response.contains("Enable audio"));
         assert!(!response.contains("https://"));
+        for (path, expected) in [
+            ("/info", "<td>Old &lt;TV&gt; &amp; browser</td>"),
+            ("/status", "\"user_agent\":\"Old <TV> & browser\""),
+        ] {
+            let mut client = TcpStream::connect(address).unwrap();
+            client
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            write!(
+                client,
+                "GET {path} HTTP/1.1\r\nHost: localhost\r\nUser-Agent: Old <TV> & browser\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            let mut response = String::new();
+            client.read_to_string(&mut response).unwrap();
+            assert!(response.starts_with("HTTP/1.1 200"), "{path}: {response}");
+            assert!(response.contains(expected), "{path}: {response}");
+        }
         capture.audio.push(Pcm {
             samples: vec![0; 1470],
             rate: 44100,

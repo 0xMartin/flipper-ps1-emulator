@@ -141,6 +141,13 @@ view-only: it cannot send input or stop the game. **Enable audio** and **Full
 screen** require a click (browser policy). Controls and connection statistics
 appear when the pointer reaches the bottom edge.
 
+If the page stays black (common with older TV browsers), open
+`http://<address>/info`. The diagnostics page works without modern JavaScript
+and lists the app version, transport, viewer count, the browser's user agent,
+which browser features the viewer needs are missing, and a WebSocket
+connection test. The viewer itself shows a visible error when its script
+cannot run, and the device log records accepted and rejected viewers.
+
 The Flipper screen shows the stream address, CPU load, battery and power
 (`N/A` when unavailable, for example in Docker) above a live controller view.
 **Back** saves, exits the game, stops the stream, and returns to the remote
