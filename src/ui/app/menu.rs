@@ -41,6 +41,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 state.menu_selected = 0;
                 refresh_menu(window, state);
             }
+            Key::Edit if !state.games.is_empty() => toggle_favorite(window, state),
             Key::Back | Key::Escape => hide(window),
             _ => {}
         },
@@ -202,6 +203,49 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
     }
 }
 
+/// Pins or unpins the selected game, persists it, and keeps it selected.
+///
+/// `window` receives the reordered library and `state` owns the game lists.
+fn toggle_favorite(window: &GameWindow, state: &mut State) {
+    let index = state.selected;
+    state.profiles[index].favorite = !state.profiles[index].favorite;
+    if let Err(error) = save_profile(state, index) {
+        state.profiles[index].favorite = !state.profiles[index].favorite;
+        set_notice(window, state, error);
+        return;
+    }
+    let path = state.games[index].path.clone();
+    sort_library(state);
+    state.selected = state
+        .games
+        .iter()
+        .position(|game| game.path == path)
+        .unwrap_or(0);
+    refresh_menu(window, state);
+}
+
+/// Moves favorite games to the top; both groups keep the library scan order.
+///
+/// `state` owns the parallel game, profile, and profile-path lists.
+pub(super) fn sort_library(state: &mut State) {
+    let mut entries = std::mem::take(&mut state.games)
+        .into_iter()
+        .zip(std::mem::take(&mut state.profiles))
+        .zip(std::mem::take(&mut state.profile_paths))
+        .collect::<Vec<_>>();
+    entries.sort_by_cached_key(|((game, profile), _)| {
+        (
+            !profile.favorite,
+            game.path.to_string_lossy().to_lowercase(),
+        )
+    });
+    for ((game, profile), path) in entries {
+        state.games.push(game);
+        state.profiles.push(profile);
+        state.profile_paths.push(path);
+    }
+}
+
 /// Returns a launch warning to the originating local or remote setup page.
 fn return_from_launch_check(window: &GameWindow, state: &mut State) {
     if state.launch_remote {
@@ -284,7 +328,7 @@ pub(super) fn refresh_menu(window: &GameWindow, state: &mut State) {
     window.set_selected(selected);
     window.set_scroll(scroll_for(index));
     window.set_breadcrumb(breadcrumb(state).into());
-    window.set_button_labels(button_labels(state.page));
+    window.set_button_labels(button_labels(state));
     window.set_showing_game(false);
     window.set_showing_layout_test(false);
     window.set_showing_remote_screen(false);
@@ -320,7 +364,10 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 state
                     .games
                     .iter()
-                    .map(|game| row(&game.title, ""))
+                    .zip(&state.profiles)
+                    .map(|(game, profile)| {
+                        row(&game.title, if profile.favorite { "Fav" } else { "" })
+                    })
                     .collect()
             }
         }
@@ -467,10 +514,15 @@ fn breadcrumb(state: &State) -> String {
 
 /// Returns soft-key labels appropriate for the active page.
 ///
-/// `page` determines the labels shown beneath the corresponding physical keys.
-fn button_labels(page: Page) -> ModelRc<slint::SharedString> {
-    let labels: [&str; 5] = match page {
-        Page::Library => ["Quit", "About", "", "", "Open"],
+/// `state` supplies the page and the selected game's favorite flag, which
+/// determine the labels shown beneath the corresponding physical keys.
+fn button_labels(state: &State) -> ModelRc<slint::SharedString> {
+    let labels: [&str; 5] = match state.page {
+        Page::Library => match state.profiles.get(state.selected) {
+            Some(profile) if profile.favorite => ["Quit", "About", "", "Unfav", "Open"],
+            Some(_) => ["Quit", "About", "", "Fav", "Open"],
+            None => ["Quit", "About", "", "", "Open"],
+        },
         Page::Detail => ["Back", "", "", "", "Select"],
         Page::RemoteScreen => ["Back", "", "", "", "Select"],
         Page::Input => ["Back", "Reset", "", "Clear", "Capture"],

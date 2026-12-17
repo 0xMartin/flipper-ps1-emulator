@@ -8,7 +8,7 @@ mod settings;
 mod tests;
 
 use self::input::{handle_capture_key, handle_layout_test_key, refresh_layout_test};
-use self::menu::{handle_menu_key, refresh_menu};
+use self::menu::{handle_menu_key, refresh_menu, sort_library};
 use self::session::{blank_frame, close_or_quit, poll_game, request_save, return_to_menu};
 use crate::GameWindow;
 use crate::PanelStatus;
@@ -152,6 +152,7 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         cast_cleanup: None,
         controller_buttons: None,
     }));
+    sort_library(&mut state.borrow_mut());
     refresh_menu(&window, &mut state.borrow_mut());
 
     let close_state = Rc::clone(&state);
