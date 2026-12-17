@@ -1,5 +1,6 @@
 //! Application state, window setup, and input dispatch.
 
+mod core_settings;
 mod input;
 mod menu;
 mod session;
@@ -14,6 +15,7 @@ use crate::GameWindow;
 use crate::PanelStatus;
 use crate::emulation::game::Game;
 use crate::emulation::input::Buttons;
+use crate::games::core_settings::{CoreSettings, settings_path};
 use crate::games::library::{GameEntry, scan_games};
 use crate::games::profile::{GameProfile, profile_path};
 use crate::web_cast::{
@@ -36,6 +38,7 @@ enum Page {
     ConfirmInputReset,
     LaunchCheck,
     Display,
+    CoreSettings,
     Saves,
     ConfirmDelete,
     RemoteScreen,
@@ -67,6 +70,8 @@ struct State {
     games: Vec<GameEntry>,
     profiles: Vec<GameProfile>,
     profile_paths: Vec<PathBuf>,
+    core_settings: CoreSettings,
+    core_settings_path: PathBuf,
     selected: usize,
     menu_selected: usize,
     reset_return_selection: usize,
@@ -119,6 +124,8 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .map(|path| GameProfile::load(path).map_err(std::io::Error::other))
         .collect::<Result<Vec<_>, _>>()?;
+    let core_settings_path = settings_path(&paths.saves);
+    let core_settings = CoreSettings::load(&core_settings_path).map_err(std::io::Error::other)?;
     let window = GameWindow::new()?;
     window.set_frame(blank_frame());
     window.set_message("".into());
@@ -128,6 +135,8 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         games,
         profiles,
         profile_paths,
+        core_settings,
+        core_settings_path,
         selected: 0,
         menu_selected: 0,
         reset_return_selection: 0,

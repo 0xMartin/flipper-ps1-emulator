@@ -92,7 +92,8 @@ pub(super) fn launch_selected(
         display: profile.display,
         resume,
         capture,
-        core_options: if state.launch_remote
+        core_options: state.core_settings.core_options(),
+        remote_options: if state.launch_remote
             && state.cast_resolution == crate::web_cast::config::ResolutionPreset::Enhanced
         {
             vec![(
@@ -102,11 +103,13 @@ pub(super) fn launch_selected(
         } else {
             Vec::new()
         },
+        show_fps: state.core_settings.show_fps(),
     };
     match Game::start(paths) {
         Ok(game) => {
             state.game = Some(game);
             state.phase = Phase::Running;
+            window.set_fps_text("".into());
             window.set_showing_game(true);
             window.set_showing_remote_screen(state.cast.is_some());
             state.controller_buttons = None;
@@ -242,6 +245,9 @@ pub(super) fn poll_game(window: &GameWindow, state: &Rc<RefCell<State>>) {
         }
     };
 
+    if let Some(fps) = update.fps {
+        window.set_fps_text(format!("{fps:.0} FPS").into());
+    }
     if let Some(frame) = update.frame {
         window.set_frame(image(&frame));
         if state.phase == Phase::Running {

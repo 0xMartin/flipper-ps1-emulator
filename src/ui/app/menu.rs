@@ -1,5 +1,6 @@
 //! Menu navigation and construction of FlipCTL list models.
 
+use super::core_settings;
 use super::input::{confirm_input_reset, reset_input, return_to_input, start_layout_test};
 use super::session::launch_selected;
 use super::settings::{
@@ -29,10 +30,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
     }
     match state.page {
         Page::Library => match key {
-            Key::View => {
-                state.about_open = true;
-                refresh_menu(window, state);
-            }
+            Key::View => enter_page(window, state, Page::CoreSettings),
             Key::Up | Key::Down if !state.games.is_empty() => {
                 move_selection(window, state, key, state.games.len());
             }
@@ -163,6 +161,15 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 launch_selected(window, state, state.launch_resume, true);
             }
             _ => {}
+        },
+        Page::CoreSettings => match key {
+            Key::Up | Key::Down => move_selection(window, state, key, core_settings::ABOUT_ROW + 1),
+            Key::Back | Key::Escape => {
+                state.page = Page::Library;
+                state.menu_selected = state.selected;
+                refresh_menu(window, state);
+            }
+            _ => core_settings::handle_key(window, state, key),
         },
         Page::Display => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
@@ -429,6 +436,7 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                 adjustable_row("Sharpen", settings.sharpen, 0.0, 1.5),
             ]
         }
+        Page::CoreSettings => core_settings::rows(&state.core_settings),
         Page::Saves => {
             let paths = game_save_paths(state)?;
             vec![
@@ -521,6 +529,7 @@ fn breadcrumb(state: &State) -> String {
             }
         }
         Page::Display => format!("> {title} / Display"),
+        Page::CoreSettings => "> Settings".into(),
         Page::Saves => format!("> {title} / Saves"),
         Page::ConfirmDelete => "> Delete this game's saves?".into(),
     }
@@ -533,9 +542,9 @@ fn breadcrumb(state: &State) -> String {
 fn button_labels(state: &State) -> ModelRc<slint::SharedString> {
     let labels: [&str; 5] = match state.page {
         Page::Library => match state.profiles.get(state.selected) {
-            Some(profile) if profile.favorite => ["Quit", "About", "", "Unfav", "Open"],
-            Some(_) => ["Quit", "About", "", "Fav", "Open"],
-            None => ["Quit", "About", "", "", "Open"],
+            Some(profile) if profile.favorite => ["Quit", "Settings", "", "Unfav", "Open"],
+            Some(_) => ["Quit", "Settings", "", "Fav", "Open"],
+            None => ["Quit", "Settings", "", "", "Open"],
         },
         Page::Detail => ["Back", "", "", "", "Select"],
         Page::RemoteScreen => ["Back", "", "", "", "Select"],
@@ -543,6 +552,7 @@ fn button_labels(state: &State) -> ModelRc<slint::SharedString> {
         Page::ConfirmInputReset => ["Cancel", "", "", "", "Select"],
         Page::LaunchCheck => ["Back", "", "", "", "Select"],
         Page::Display => ["Back", "", "", "Reset", "Adjust"],
+        Page::CoreSettings => ["Back", "", "", "Reset", "Change"],
         Page::Saves => ["Back", "", "", "", "Select"],
         Page::ConfirmDelete => ["Cancel", "", "", "", "Delete"],
     };
