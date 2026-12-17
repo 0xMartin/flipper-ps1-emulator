@@ -33,7 +33,8 @@ overrides.
 
 ## Selecting and starting a game
 
-Use the D-pad to select a game, then **OK** or **Run** to open its game page.
+Use the D-pad to select a game, then **OK** to open its game page, or **Run**
+to play it straight away (same as **Continue**).
 The launch check verifies that the core, game file, and recognized CUE track
 references are available. It does not validate game contents or verify BIOS
 authenticity. If a commonly named BIOS with a usual file size is not found,
@@ -41,8 +42,9 @@ the app warns that PCSX-ReARMed may use its less-compatible HLE BIOS; BIOS
 detection is approximate.
 
 - **Continue** restores both the game's SRAM and its last savestate.
-- **Start New Session** loads SRAM but does not restore the savestate. The old
-  savestate is replaced the next time the game is saved.
+- **Start New Session** asks for confirmation, then loads SRAM but does not
+  restore the savestate. The old savestate is replaced the next time the game
+  is saved.
 - **Back** saves and returns to the game's page.
 
 If several games share a filename stem, their saves are separated by their
@@ -53,12 +55,33 @@ names. Per-game settings, favorites, and play history are stored under
 
 ## Controls and settings
 
-Use the small **Back/Esc** button at the bottom left to return from the game
-page to the library, or from input, save, and display settings to the game page.
-These menus do not include a separate Back row.
+The soft buttons under the screen follow the Flipper conventions on every page:
 
-In the library, the **View** soft button (≡) opens the global **Settings**
-page, which applies to every game from its next launch:
+- **Esc** (✕) goes back, cancels, or quits from the library. The round
+  **Back** button does the same.
+- **View** (≡) shows help for the highlighted row. In the library it switches
+  the view instead.
+- **Edit** (⛶) opens options or resets the current page.
+- **Run** (✓) runs the page's main action, usually **Play**.
+- **OK** activates the highlighted row.
+
+| Page | View | Edit | Run |
+| --- | --- | --- | --- |
+| Library | All / Favorites / Recent | Options popup | Play (Continue) |
+| Game page | Help | Jump between play and settings rows | Play (Continue) |
+| Remote Screen | Help | Reset remote options | Play remotely (Continue) |
+| Input editor | Help | Clear binding | Capture key |
+| Display settings | Help | Reset | Play (Continue) |
+| Manage saves | Help | Delete saves... | Select |
+| Settings | Help | Reset to defaults | Change value |
+
+The library's **Favorites** view lists only pinned games and **Recent** lists
+played games, most recent first. The **Options** popup pins or unpins the
+selected game, opens its game page, the emulator **Settings**, or **About**.
+Favorites are marked with a star before the title and listed at the top of the
+library; unpinning a game returns it to its normal position.
+
+The global **Settings** page applies to every game from its next launch:
 
 | Setting | Choices | Notes |
 | --- | --- | --- |
@@ -71,18 +94,14 @@ page, which applies to every game from its next launch:
 | Audio reverb | On (default) / Off | Off saves CPU time. |
 | Show FPS | Off / On | Shows the rendered frame rate in the top-right corner. |
 
-**Left**/**Right** or **OK**/**Run** changes the selected value, and **Edit**
-restores all defaults. The **About** row opens a dialog with the app name,
-version, author, and repository link; **Back**, **Esc**, **OK**, or **Run**
-closes it.
-
-The **Edit** soft button (⛶) pins or unpins the selected game as a favorite.
-Favorites are marked with a star before the title and listed at the top of the
-library; unpinning a game returns it to its normal position.
+**Left**/**Right** or **OK** also changes the selected value. The **About**
+row opens a dialog with the app name, version, author, and repository link.
 
 The game page provides per-game input, display, and save settings. Select a
 control in the input editor, press **OK** or **Run**, then press the physical
 key to bind. Hold **PTT** while pressing a key to bind the modifier layer.
+**Restore default layout** at the bottom of the list resets every binding after
+a confirmation.
 Assigning an already-used key/modifier combination clears its previous
 assignment; the same key can be used independently with and without **PTT**.
 **Edit** clears the selected binding.

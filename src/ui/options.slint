@@ -1,0 +1,78 @@
+// A small popup listing actions for the highlighted game, drawn over the menu.
+import { FlipperTheme } from "@theme";
+import { SelectorFrame, SoftBar } from "@flipctl/frame.slint";
+
+export component OptionsPopup inherits Rectangle {
+    in property <string> title;
+    in property <[string]> items;
+    in property <int> selected;
+
+    property <length> row_h: 14px;
+    property <length> head_h: 18px;
+    property <length> frame_w: 184px;
+    property <length> frame_h: root.head_h + root.items.length * root.row_h + 4px;
+    property <length> frame_x: (root.width - root.frame_w) / 2;
+    property <length> frame_y: max(14px, (128px - root.frame_h) / 2);
+
+    width: 100%;
+    height: 100%;
+    background: FlipperTheme.white.with-alpha(FlipperTheme.overlay_alpha);
+
+    SelectorFrame {
+        x: root.frame_x;
+        y: root.frame_y;
+        frame_w: root.frame_w;
+        frame_h: root.frame_h;
+        filled: true;
+        stroke: true;
+        shadow: false;
+        fill_color: FlipperTheme.white;
+        stroke_color: FlipperTheme.black;
+        radius: FlipperTheme.box;
+    }
+
+    Text {
+        x: root.frame_x + 6px;
+        y: root.frame_y + 2px;
+        width: root.frame_w - 12px;
+        height: root.head_h - 4px;
+        text: root.title;
+        font-size: 16px;
+        font-family: "HaxrCorp 4090";
+        color: FlipperTheme.black;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        x: root.frame_x + 4px;
+        y: root.frame_y + root.head_h - 2px;
+        width: root.frame_w - 8px;
+        height: 1px;
+        background: FlipperTheme.black;
+    }
+
+    for item[i] in root.items: Rectangle {
+        x: root.frame_x + 3px;
+        y: root.frame_y + root.head_h + i * root.row_h;
+        width: root.frame_w - 6px;
+        height: root.row_h;
+        background: i == root.selected ? FlipperTheme.black : transparent;
+        border-radius: 2px;
+        Text {
+            x: 5px;
+            width: parent.width - 10px;
+            height: parent.height;
+            text: item;
+            font-size: 16px;
+            font-family: "HaxrCorp 4090";
+            color: i == root.selected ? FlipperTheme.white : FlipperTheme.black;
+            vertical-alignment: center;
+        }
+    }
+
+    SoftBar {
+        buttons: ["Cancel", "", "", "", "Select"];
+    }
+}

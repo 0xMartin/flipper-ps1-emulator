@@ -168,19 +168,26 @@ fn show_launch_check(
 
 /// Wraps `message` into menu-sized rows, splitting only words that are too long.
 pub(super) fn wrap_launch_message(message: &str) -> Vec<String> {
+    wrap_text(message, 28)
+}
+
+/// Wraps `message` into rows of at most `width` characters.
+///
+/// Words are kept whole unless a single word is longer than `width`.
+pub(super) fn wrap_text(message: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in message.split_whitespace() {
         let chars = word.chars().collect::<Vec<_>>();
-        for (index, chunk) in chars.chunks(28).enumerate() {
+        for (index, chunk) in chars.chunks(width).enumerate() {
             let space = usize::from(!line.is_empty() && index == 0);
-            if line.chars().count() + space + chunk.len() > 28 {
+            if line.chars().count() + space + chunk.len() > width {
                 lines.push(std::mem::take(&mut line));
             } else if space != 0 {
                 line.push(' ');
             }
             line.extend(chunk);
-            if index + 1 < chars.len().div_ceil(28) {
+            if index + 1 < chars.len().div_ceil(width) {
                 lines.push(std::mem::take(&mut line));
             }
         }

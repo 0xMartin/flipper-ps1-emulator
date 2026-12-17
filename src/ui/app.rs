@@ -1,6 +1,7 @@
 //! Application state, window setup, and input dispatch.
 
 mod core_settings;
+mod dialog;
 mod input;
 mod menu;
 mod session;
@@ -8,8 +9,9 @@ mod settings;
 #[cfg(test)]
 mod tests;
 
+use self::dialog::Dialog;
 use self::input::{handle_capture_key, handle_layout_test_key, refresh_layout_test};
-use self::menu::{handle_menu_key, refresh_menu, sort_library};
+use self::menu::{LibraryView, handle_menu_key, refresh_menu, sort_library};
 use self::session::{blank_frame, close_or_quit, poll_game, request_save, return_to_menu};
 use crate::GameWindow;
 use crate::PanelStatus;
@@ -80,7 +82,8 @@ struct State {
     launch_can_continue: bool,
     launch_warning: String,
     page: Page,
-    about_open: bool,
+    dialog: Option<Dialog>,
+    library_view: LibraryView,
     capture_target: Option<usize>,
     capture_ptt: bool,
     test_buttons: Option<Buttons>,
@@ -145,7 +148,8 @@ pub fn run(paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
         launch_can_continue: false,
         launch_warning: String::new(),
         page: Page::Library,
-        about_open: false,
+        dialog: None,
+        library_view: LibraryView::All,
         capture_target: None,
         capture_ptt: false,
         test_buttons: None,

@@ -1,5 +1,6 @@
 //! Global emulator settings page reached from the game library.
 
+use super::dialog::Dialog;
 use super::menu::{refresh_menu, set_notice};
 use super::{GameWindow, State};
 use crate::ListItem;
@@ -17,7 +18,7 @@ pub(super) fn handle_key(window: &GameWindow, state: &mut State, key: Key) {
     let row = state.menu_selected;
     match key {
         Key::Ok | Key::Run if row == ABOUT_ROW => {
-            state.about_open = true;
+            state.dialog = Some(Dialog::About);
             refresh_menu(window, state);
         }
         Key::Ok | Key::Run if row < ABOUT_ROW => {

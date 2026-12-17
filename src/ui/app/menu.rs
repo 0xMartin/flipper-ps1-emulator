@@ -1,6 +1,7 @@
 //! Menu navigation and construction of FlipCTL list models.
 
 use super::core_settings;
+use super::dialog::{self, Dialog, show_help};
 use super::input::{confirm_input_reset, reset_input, return_to_input, start_layout_test};
 use super::session::launch_selected;
 use super::settings::{
@@ -18,31 +19,26 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 /// `window` receives the updated page, `state` owns menu and profile data, and
 /// `key` is the pressed FlipCTL key.
 pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) {
-    if state.about_open {
-        if matches!(
-            key,
-            Key::Back | Key::Escape | Key::Ok | Key::Run | Key::View
-        ) {
-            state.about_open = false;
-            refresh_menu(window, state);
-        }
+    if state.dialog.is_some() {
+        dialog::handle_dialog_key(window, state, key);
         return;
     }
     match state.page {
-        Page::Library => match key {
-            Key::View => enter_page(window, state, Page::CoreSettings),
-            Key::Up | Key::Down if !state.games.is_empty() => {
-                move_selection(window, state, key, state.games.len());
+        Page::Library => {
+            let has_games = !library_order(state).is_empty();
+            match key {
+                Key::View => {
+                    state.library_view = state.library_view.next();
+                    refresh_menu(window, state);
+                }
+                Key::Up | Key::Down if has_games => move_selection(window, state, key, 0),
+                Key::Ok if has_games => enter_page(window, state, Page::Detail),
+                Key::Run if has_games => play(window, state, false),
+                Key::Edit => open_dialog(window, state, Dialog::Options { selected: 0 }),
+                Key::Back | Key::Escape => hide(window),
+                _ => {}
             }
-            Key::Ok | Key::Run if !state.games.is_empty() => {
-                state.page = Page::Detail;
-                state.menu_selected = 0;
-                refresh_menu(window, state);
-            }
-            Key::Edit if !state.games.is_empty() => toggle_favorite(window, state),
-            Key::Back | Key::Escape => hide(window),
-            _ => {}
-        },
+        }
         Page::Detail => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 7),
             Key::Back | Key::Escape => {
@@ -50,11 +46,15 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 state.menu_selected = state.selected;
                 refresh_menu(window, state);
             }
-            Key::Ok | Key::Run => match state.menu_selected {
-                0 | 1 => {
-                    state.launch_remote = false;
-                    launch_selected(window, state, state.menu_selected == 0, false);
-                }
+            Key::View => show_help(window, state),
+            Key::Edit => {
+                state.menu_selected = if state.menu_selected < 3 { 3 } else { 0 };
+                refresh_menu(window, state);
+            }
+            Key::Run => play(window, state, false),
+            Key::Ok => match state.menu_selected {
+                0 => play(window, state, false),
+                1 => open_dialog(window, state, Dialog::NewSession { remote: false }),
                 2 => enter_page(window, state, Page::RemoteScreen),
                 3 => enter_page(window, state, Page::Input),
                 4 => start_layout_test(window, state),
@@ -70,11 +70,19 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 state.launch_remote = false;
                 return_to_detail_page(window, state, 2);
             }
-            Key::Ok | Key::Run if state.menu_selected < 2 => {
-                state.launch_remote = true;
-                launch_selected(window, state, state.menu_selected == 0, false);
+            Key::View => show_help(window, state),
+            Key::Edit => {
+                state.cast_mode = Default::default();
+                state.network_mode = Default::default();
+                state.cast_resolution = Default::default();
+                set_notice(window, state, "Remote defaults restored");
             }
-            Key::Ok | Key::Run | Key::Left | Key::Right => {
+            Key::Run => play(window, state, true),
+            Key::Ok if state.menu_selected == 0 => play(window, state, true),
+            Key::Ok if state.menu_selected == 1 => {
+                open_dialog(window, state, Dialog::NewSession { remote: true });
+            }
+            Key::Ok | Key::Left | Key::Right => {
                 if state.menu_selected == 2 {
                     state.cast_mode = match state.cast_mode {
                         crate::web_cast::config::TransportMode::WebSocket => {
@@ -117,7 +125,7 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 refresh_menu(window, state);
             }
             Key::Ok | Key::Run if state.menu_selected == 16 => confirm_input_reset(window, state),
-            Key::View => confirm_input_reset(window, state),
+            Key::View => show_help(window, state),
             Key::Edit if state.menu_selected < 16 => {
                 let old = state.profiles[state.selected];
                 if let Err(error) = state.profiles[state.selected]
@@ -169,12 +177,15 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
                 state.menu_selected = state.selected;
                 refresh_menu(window, state);
             }
+            Key::View => show_help(window, state),
             _ => core_settings::handle_key(window, state, key),
         },
         Page::Display => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
             Key::Back | Key::Escape => return_to_detail_page(window, state, 6),
+            Key::View => show_help(window, state),
             Key::Edit => reset_display(window, state),
+            Key::Run => play(window, state, false),
             Key::Left | Key::Right if state.menu_selected < 4 => {
                 adjust_display(window, state, key == Key::Right);
             }
@@ -183,6 +194,12 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
         Page::Saves => match key {
             Key::Up | Key::Down => move_selection(window, state, key, 4),
             Key::Back | Key::Escape => return_to_detail_page(window, state, 5),
+            Key::View => show_help(window, state),
+            Key::Edit => {
+                state.page = Page::ConfirmDelete;
+                state.menu_selected = 0;
+                refresh_menu(window, state);
+            }
             Key::Ok | Key::Run if state.menu_selected == 3 => {
                 state.page = Page::ConfirmDelete;
                 state.menu_selected = 0;
@@ -210,10 +227,75 @@ pub(super) fn handle_menu_key(window: &GameWindow, state: &mut State, key: Key) 
     }
 }
 
+/// Library filter and ordering selected with the View soft key.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(super) enum LibraryView {
+    /// Every game, favorites first.
+    #[default]
+    All,
+    /// Only favorite games.
+    Favorites,
+    /// Played games, most recent first.
+    Recent,
+}
+
+impl LibraryView {
+    /// Returns the view selected by the next View key press.
+    fn next(self) -> Self {
+        match self {
+            Self::All => Self::Favorites,
+            Self::Favorites => Self::Recent,
+            Self::Recent => Self::All,
+        }
+    }
+
+    /// Returns the short soft-key label naming this view.
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Favorites => "Favs",
+            Self::Recent => "Recent",
+        }
+    }
+}
+
+/// Returns the game indices listed by the current library view, in list order.
+///
+/// `state` supplies the games, their profiles, and the selected view.
+pub(super) fn library_order(state: &State) -> Vec<usize> {
+    let profiles = &state.profiles;
+    let mut order = (0..state.games.len())
+        .filter(|&index| match state.library_view {
+            LibraryView::All => true,
+            LibraryView::Favorites => profiles[index].favorite,
+            LibraryView::Recent => profiles[index].last_played.is_some(),
+        })
+        .collect::<Vec<_>>();
+    if state.library_view == LibraryView::Recent {
+        order.sort_by_key(|&index| std::cmp::Reverse(profiles[index].last_played));
+    }
+    order
+}
+
+/// Starts the selected game from its last save state.
+///
+/// `window` shows the launch, `state` owns the selection, and `remote`
+/// selects the Remote Screen setup instead of the local screen.
+fn play(window: &GameWindow, state: &mut State, remote: bool) {
+    state.launch_remote = remote;
+    launch_selected(window, state, true, false);
+}
+
+/// Opens `dialog` over the current page.
+fn open_dialog(window: &GameWindow, state: &mut State, dialog: Dialog) {
+    state.dialog = Some(dialog);
+    refresh_menu(window, state);
+}
+
 /// Pins or unpins the selected game, persists it, and keeps it selected.
 ///
 /// `window` receives the reordered library and `state` owns the game lists.
-fn toggle_favorite(window: &GameWindow, state: &mut State) {
+pub(super) fn toggle_favorite(window: &GameWindow, state: &mut State) {
     let index = state.selected;
     state.profiles[index].favorite = !state.profiles[index].favorite;
     if let Err(error) = save_profile(state, index) {
@@ -268,7 +350,7 @@ fn return_from_launch_check(window: &GameWindow, state: &mut State) {
 ///
 /// `window` receives the new page, `state` stores navigation state, and `page`
 /// selects which menu to show.
-fn enter_page(window: &GameWindow, state: &mut State, page: Page) {
+pub(super) fn enter_page(window: &GameWindow, state: &mut State, page: Page) {
     state.page = page;
     state.menu_selected = 0;
     state.notice = None;
@@ -290,17 +372,27 @@ pub(super) fn return_to_detail_page(window: &GameWindow, state: &mut State, sele
 /// Moves the selected row while preserving the library and page selections.
 ///
 /// `window` receives the updated selection, `state` stores it, `key` indicates
-/// the direction, and `count` is the current page's row count.
+/// the direction, and `count` is the current page's row count. The library
+/// moves through its view order and ignores `count`.
 fn move_selection(window: &GameWindow, state: &mut State, key: Key, count: usize) {
-    let selected = if state.page == Page::Library {
-        &mut state.selected
+    if state.page == Page::Library {
+        let order = library_order(state);
+        let row = order
+            .iter()
+            .position(|&index| index == state.selected)
+            .unwrap_or(0);
+        let row = if key == Key::Up {
+            row.saturating_sub(1)
+        } else {
+            (row + 1).min(order.len().saturating_sub(1))
+        };
+        if let Some(&index) = order.get(row) {
+            state.selected = index;
+        }
+    } else if key == Key::Up {
+        state.menu_selected = state.menu_selected.saturating_sub(1);
     } else {
-        &mut state.menu_selected
-    };
-    if key == Key::Up {
-        *selected = selected.saturating_sub(1);
-    } else {
-        *selected = (*selected + 1).min(count.saturating_sub(1));
+        state.menu_selected = (state.menu_selected + 1).min(count.saturating_sub(1));
     }
     refresh_menu(window, state);
 }
@@ -321,10 +413,14 @@ pub(super) fn refresh_menu(window: &GameWindow, state: &mut State) {
         }
     };
     let selected = if state.page == Page::Library {
-        if state.games.is_empty() {
-            -1
-        } else {
-            state.selected.min(state.games.len() - 1) as i32
+        let order = library_order(state);
+        match order.iter().position(|&index| index == state.selected) {
+            Some(row) => row as i32,
+            None if order.is_empty() => -1,
+            None => {
+                state.selected = order[0];
+                0
+            }
         }
     } else {
         state.menu_selected = state.menu_selected.min(rows.len().saturating_sub(1));
@@ -340,23 +436,7 @@ pub(super) fn refresh_menu(window: &GameWindow, state: &mut State) {
     window.set_showing_layout_test(false);
     window.set_showing_remote_screen(false);
     window.set_message("".into());
-    window.set_showing_about(state.about_open);
-    window.set_about_lines(ModelRc::new(VecModel::from(
-        about_lines()
-            .into_iter()
-            .map(slint::SharedString::from)
-            .collect::<Vec<_>>(),
-    )));
-}
-
-/// Returns the text lines shown in the About dialog.
-pub(super) fn about_lines() -> Vec<String> {
-    vec![
-        "FlipStation 1".into(),
-        concat!("Version ", env!("CARGO_PKG_VERSION")).into(),
-        "Author: 0xM4R71N (0xMartin)".into(),
-        "github.com/0xMartin/flipstation-1".into(),
-    ]
+    dialog::render(window, state);
 }
 
 /// Creates all visible rows for the current page.
@@ -365,16 +445,22 @@ pub(super) fn about_lines() -> Vec<String> {
 pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
     let mut rows = match state.page {
         Page::Library => {
-            if state.games.is_empty() {
-                vec![row("No supported games found", "")]
+            let order = library_order(state);
+            if order.is_empty() {
+                vec![row(
+                    match state.library_view {
+                        LibraryView::All => "No supported games found",
+                        LibraryView::Favorites => "No favorite games",
+                        LibraryView::Recent => "No recently played games",
+                    },
+                    "",
+                )]
             } else {
-                state
-                    .games
-                    .iter()
-                    .zip(&state.profiles)
-                    .map(|(game, profile)| {
-                        let mut item = row(&game.title, "");
-                        if profile.favorite {
+                order
+                    .into_iter()
+                    .map(|index| {
+                        let mut item = row(&state.games[index].title, "");
+                        if state.profiles[index].favorite {
                             item.picture = star_icon();
                         }
                         item
@@ -513,7 +599,11 @@ fn breadcrumb(state: &State) -> String {
         .get(state.selected)
         .map_or("Game", |game| game.title.as_str());
     match state.page {
-        Page::Library => concat!("FlipStation 1 - v", env!("CARGO_PKG_VERSION")).into(),
+        Page::Library => match state.library_view {
+            LibraryView::All => concat!("FlipStation 1 - v", env!("CARGO_PKG_VERSION")).into(),
+            LibraryView::Favorites => "> Favorites".into(),
+            LibraryView::Recent => "> Recently played".into(),
+        },
         Page::Detail => format!("> {title}"),
         Page::RemoteScreen => "> Remote Screen".into(),
         Page::Input => match state.capture_target {
@@ -541,19 +631,22 @@ fn breadcrumb(state: &State) -> String {
 /// determine the labels shown beneath the corresponding physical keys.
 fn button_labels(state: &State) -> ModelRc<slint::SharedString> {
     let labels: [&str; 5] = match state.page {
-        Page::Library => match state.profiles.get(state.selected) {
-            Some(profile) if profile.favorite => ["Quit", "Settings", "", "Unfav", "Open"],
-            Some(_) => ["Quit", "Settings", "", "Fav", "Open"],
-            None => ["Quit", "Settings", "", "", "Open"],
-        },
-        Page::Detail => ["Back", "", "", "", "Select"],
-        Page::RemoteScreen => ["Back", "", "", "", "Select"],
-        Page::Input => ["Back", "Reset", "", "Clear", "Capture"],
+        Page::Library => {
+            let play = if library_order(state).is_empty() {
+                ""
+            } else {
+                "Play"
+            };
+            ["Quit", state.library_view.label(), "", "Options", play]
+        }
+        Page::Detail => ["Back", "Help", "", "Options", "Play"],
+        Page::RemoteScreen => ["Back", "Help", "", "Reset", "Play"],
+        Page::Input => ["Back", "Help", "", "Clear", "Capture"],
         Page::ConfirmInputReset => ["Cancel", "", "", "", "Select"],
         Page::LaunchCheck => ["Back", "", "", "", "Select"],
-        Page::Display => ["Back", "", "", "Reset", "Adjust"],
-        Page::CoreSettings => ["Back", "", "", "Reset", "Change"],
-        Page::Saves => ["Back", "", "", "", "Select"],
+        Page::Display => ["Back", "Help", "", "Reset", "Play"],
+        Page::CoreSettings => ["Back", "Help", "", "Reset", "Change"],
+        Page::Saves => ["Back", "Help", "", "Delete", "Select"],
         Page::ConfirmDelete => ["Cancel", "", "", "", "Delete"],
     };
     ModelRc::new(VecModel::from(

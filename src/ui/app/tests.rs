@@ -1,5 +1,6 @@
 //! Headless tests for menu actions and game launch checks.
 
+use super::dialog::Dialog;
 use super::menu::menu_rows;
 use super::session::wrap_launch_message;
 use super::*;
@@ -80,7 +81,8 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         launch_can_continue: false,
         launch_warning: String::new(),
         page: Page::Input,
-        about_open: false,
+        dialog: None,
+        library_view: Default::default(),
         capture_target: None,
         capture_ptt: false,
         test_buttons: None,
@@ -103,7 +105,13 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
         window.get_breadcrumb().as_str(),
         format!("FlipStation 1 - v{}", env!("CARGO_PKG_VERSION"))
     );
-    handle_menu_key(&window, &mut state, Key::View);
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.dialog, Some(Dialog::Options { selected: 0 }));
+    assert!(window.get_showing_options());
+    handle_menu_key(&window, &mut state, Key::Down);
+    handle_menu_key(&window, &mut state, Key::Down);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert!(state.dialog.is_none() && !window.get_showing_options());
     assert!(state.page == Page::CoreSettings);
     assert_eq!(window.get_breadcrumb().as_str(), "> Settings");
     handle_menu_key(&window, &mut state, Key::Right);
@@ -114,13 +122,21 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     );
     handle_menu_key(&window, &mut state, Key::Edit);
     assert_eq!(state.core_settings, Default::default());
+    handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(state.dialog, Some(Dialog::Help));
+    assert_eq!(
+        window.get_dialog_lines().row_data(0).unwrap(),
+        "Plays the PS1 boot animation"
+    );
+    handle_menu_key(&window, &mut state, Key::View);
+    assert!(state.dialog.is_none());
     state.menu_selected = core_settings::ABOUT_ROW;
     handle_menu_key(&window, &mut state, Key::Ok);
-    assert!(state.about_open && window.get_showing_about());
+    assert!(state.dialog == Some(Dialog::About) && window.get_showing_dialog());
     handle_menu_key(&window, &mut state, Key::Down);
-    assert!(state.about_open && state.page == Page::CoreSettings);
+    assert!(state.dialog.is_some() && state.page == Page::CoreSettings);
     handle_menu_key(&window, &mut state, Key::Back);
-    assert!(!state.about_open && !window.get_showing_about());
+    assert!(state.dialog.is_none() && !window.get_showing_dialog());
     handle_menu_key(&window, &mut state, Key::Back);
     assert!(state.page == Page::Library);
     fs::remove_file(&state.core_settings_path).unwrap();
@@ -164,10 +180,15 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.menu_selected = 3;
 
     handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(state.dialog, Some(Dialog::Help));
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::Input);
+    state.menu_selected = 16;
+    handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::ConfirmInputReset);
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::Input);
-    assert_eq!(state.menu_selected, 3);
+    assert_eq!(state.menu_selected, 16);
     assert_eq!(GameProfile::load(&path).unwrap().input, profile.input);
 
     state.menu_selected = 16;
@@ -189,7 +210,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
 
     state.profiles[0] = profile;
     state.profile_paths[0] = dir.clone();
-    handle_menu_key(&window, &mut state, Key::View);
+    handle_menu_key(&window, &mut state, Key::Ok);
     handle_menu_key(&window, &mut state, Key::Down);
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::Input);
@@ -234,6 +255,11 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.menu_selected = 3;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert_eq!(state.network_mode, NetworkMode::HostAp);
+    let (cast_mode, network_mode) = (state.cast_mode, state.network_mode);
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.network_mode, NetworkMode::Lan);
+    assert_eq!(state.cast_mode, TransportMode::default());
+    (state.cast_mode, state.network_mode) = (cast_mode, network_mode);
     state.menu_selected = 0;
     handle_menu_key(&window, &mut state, Key::Ok);
     assert!(state.page == Page::LaunchCheck);
@@ -316,7 +342,7 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
             }),
         )
         .unwrap();
-    handle_menu_key(&window, &mut state, Key::Run);
+    handle_menu_key(&window, &mut state, Key::Ok);
     assert!(window.get_showing_layout_test());
     let idle = render_window(&platform_window);
     handle_layout_test_key(&window, &mut state, Key::Escape, true);
@@ -346,6 +372,25 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert_eq!(GameProfile::load(&path).unwrap().last_played, None);
     handle_menu_key(&window, &mut state, Key::Back);
     assert!(state.page == Page::Detail);
+    state.menu_selected = 1;
+    handle_menu_key(&window, &mut state, Key::Ok);
+    assert_eq!(state.dialog, Some(Dialog::NewSession { remote: false }));
+    assert_eq!(window.get_dialog_right(), "Start");
+    handle_menu_key(&window, &mut state, Key::Escape);
+    assert!(state.dialog.is_none() && state.page == Page::Detail);
+    handle_menu_key(&window, &mut state, Key::Ok);
+    handle_menu_key(&window, &mut state, Key::Run);
+    assert!(state.page == Page::LaunchCheck && !state.launch_resume);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert_eq!(state.menu_selected, 1);
+    handle_menu_key(&window, &mut state, Key::Run);
+    assert!(state.page == Page::LaunchCheck && state.launch_resume);
+    handle_menu_key(&window, &mut state, Key::Back);
+    assert_eq!(state.menu_selected, 0);
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.menu_selected, 3);
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(state.menu_selected, 0);
 
     fs::write(&state.paths.core, []).unwrap();
     fs::write(&state.games[0].path, "FILE \"missing.bin\" BINARY\n").unwrap();
@@ -386,16 +431,46 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     state.page = Page::Library;
     state.selected = 1;
     refresh_menu(&window, &mut state);
-    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Fav");
+    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Options");
     handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(
+        window.get_options_items().row_data(0).unwrap(),
+        "Add to favorites"
+    );
+    handle_menu_key(&window, &mut state, Key::Ok);
     assert_eq!(state.games[0].title, "Game");
     assert_eq!(state.selected, 0);
     assert!(GameProfile::load(&path).unwrap().favorite);
     let rows = menu_rows(&state).unwrap();
     assert_eq!(rows[0].picture.size().width, 14);
     assert_eq!(rows[1].picture.size().width, 0);
-    assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Unfav");
+    handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(window.get_button_labels().row_data(1).unwrap(), "Favs");
+    assert_eq!(menu_rows(&state).unwrap().len(), 1);
+    handle_menu_key(&window, &mut state, Key::View);
+    assert_eq!(
+        menu_rows(&state).unwrap()[0].label.as_str(),
+        "No recently played games"
+    );
+    assert_eq!(window.get_selected(), -1);
+    assert_eq!(window.get_button_labels().row_data(4).unwrap(), "");
     handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(window.get_options_items().row_count(), 2);
+    handle_menu_key(&window, &mut state, Key::Escape);
+    state.profiles[1].last_played = Some(5);
+    state.profiles[0].last_played = Some(9);
+    refresh_menu(&window, &mut state);
+    assert_eq!(menu_rows(&state).unwrap()[0].label.as_str(), "Game");
+    assert_eq!(state.selected, 0);
+    state.profiles[0].last_played = None;
+    state.profiles[1].last_played = None;
+    handle_menu_key(&window, &mut state, Key::View);
+    handle_menu_key(&window, &mut state, Key::Edit);
+    assert_eq!(
+        window.get_options_items().row_data(0).unwrap(),
+        "Remove from favorites"
+    );
+    handle_menu_key(&window, &mut state, Key::Ok);
     assert_eq!(state.games[0].title, "A First");
     assert_eq!(state.selected, 1);
     assert!(!GameProfile::load(&path).unwrap().favorite);
