@@ -366,7 +366,11 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
                     .iter()
                     .zip(&state.profiles)
                     .map(|(game, profile)| {
-                        row(&game.title, if profile.favorite { "Fav" } else { "" })
+                        let mut item = row(&game.title, "");
+                        if profile.favorite {
+                            item.picture = star_icon();
+                        }
+                        item
                     })
                     .collect()
             }
@@ -449,6 +453,16 @@ pub(super) fn menu_rows(state: &State) -> Result<Vec<ListItem>, String> {
         };
     }
     Ok(rows)
+}
+
+/// Returns the 14px favorite star drawn before pinned library rows.
+fn star_icon() -> slint::Image {
+    thread_local! {
+        static STAR: slint::Image =
+            slint::Image::load_from_svg_data(include_bytes!("../assets/star.svg"))
+                .unwrap_or_default();
+    }
+    STAR.with(Clone::clone)
 }
 
 /// Creates a plain FlipCTL list row with right-aligned status text.

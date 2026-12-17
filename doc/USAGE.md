@@ -61,7 +61,7 @@ app name, version, author, and repository link. **Back**, **Esc**, **OK**, or
 **Run** closes it.
 
 The **Edit** soft button (⛶) pins or unpins the selected game as a favorite.
-Favorites are marked **Fav** and listed at the top of the library; unpinning a
+Favorites are marked with a star before the title and listed at the top of the library; unpinning a
 game returns it to its normal position.
 
 The game page provides per-game input, display, and save settings. Select a

@@ -374,7 +374,9 @@ fn input_reset_requires_confirmation_from_both_entry_points() {
     assert_eq!(state.games[0].title, "Game");
     assert_eq!(state.selected, 0);
     assert!(GameProfile::load(&path).unwrap().favorite);
-    assert_eq!(menu_rows(&state).unwrap()[0].status.as_str(), "Fav");
+    let rows = menu_rows(&state).unwrap();
+    assert_eq!(rows[0].picture.size().width, 14);
+    assert_eq!(rows[1].picture.size().width, 0);
     assert_eq!(window.get_button_labels().row_data(3).unwrap(), "Unfav");
     handle_menu_key(&window, &mut state, Key::Edit);
     assert_eq!(state.games[0].title, "A First");
