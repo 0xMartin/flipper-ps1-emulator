@@ -139,7 +139,10 @@ After launching, open the displayed `http://IP:port/` in a TV or computer
 browser on the same network. No internet connection is needed. The page is
 view-only: it cannot send input or stop the game. **Enable audio** and **Full
 screen** require a click (browser policy). Controls and connection statistics
-appear when the pointer reaches the bottom edge.
+stay visible until the picture starts, then appear when the pointer reaches
+the bottom edge or a key is pressed. The viewer script avoids modern
+JavaScript syntax, so WebSocket mode also works in older TV browsers such as
+Panasonic Viera (Chrome 23); WebRTC needs a current browser.
 
 If the page stays black (common with older TV browsers), open
 `http://<address>/info`. The diagnostics page works without modern JavaScript
