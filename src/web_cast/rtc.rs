@@ -274,7 +274,7 @@ impl Rtc {
 /// Minimum spacing between receiver-requested (PLI) keyframes; browsers may repeat PLIs.
 const KEYFRAME_THROTTLE: Duration = Duration::from_millis(250);
 /// Safety-net keyframe interval; normal recovery uses NACK retransmission and PLI.
-const KEYFRAME_FALLBACK: Duration = Duration::from_secs(10);
+const KEYFRAME_FALLBACK: Duration = Duration::from_secs(60);
 
 /// Low-delay software codecs operating outside the emulation thread.
 pub(super) struct Encoder {
@@ -358,9 +358,10 @@ impl Encoder {
                         prev_dropped_packets: dropped,
                         ..Default::default()
                     },
-                    &[HeaderExtension::PlayoutDelay(
-                        PlayoutDelayExtension::default(),
-                    )],
+                    &[HeaderExtension::PlayoutDelay(PlayoutDelayExtension {
+                        min_delay: 0,
+                        max_delay: 2, // unit is 10 ms -> 2 = 20 ms
+                    })],
                 ),
             )
             .await
@@ -636,7 +637,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             packet.header.get_extension(id).unwrap().as_ref(),
-            &[0, 0, 0]
+            &[0, 0, 2]
         );
         let lost = packet.header.sequence_number;
         receiver

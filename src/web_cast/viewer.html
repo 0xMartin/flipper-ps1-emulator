@@ -64,11 +64,11 @@ function reveal(){
 document.addEventListener('keydown',reveal);
 document.addEventListener('mousemove',reveal);
 function setReceiverDelay(receiver){
-  var applied=false,properties=['jitterBufferTarget','playoutDelayHint'];
-  for(var i=0;i<properties.length;i++){
-    var property=properties[i];
+  var applied=false,targets=[['jitterBufferTarget',16],['playoutDelayHint',0.016]];
+  for(var i=0;i<targets.length;i++){
+    var property=targets[i][0],value=targets[i][1];
     if(!(property in receiver))continue;
-    try{receiver[property]=0;applied=true}
+    try{receiver[property]=value;applied=true}
     catch(error){console.warn('Low-latency '+property+' unavailable',error)}
   }
   return applied;
